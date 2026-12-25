@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-GEN = os.path.join(os.path.dirname(__file__), "../../src/files/usr/lib/systemd/system-generators/cupid-standby")
+GEN = os.path.join(os.path.dirname(__file__), "../../src/overlay/usr/lib/systemd/system-generators/cupid-standby")
 
 
 @pytest.mark.skipif(not shutil.which("sh"), reason="needs a shell")

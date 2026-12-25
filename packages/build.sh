@@ -33,9 +33,9 @@ pack() { # tree
 # --- software ---------------------------------------------------------------
 t=$tmp/server
 mkdir -p "$t/DEBIAN" "$t/usr/lib/python3/dist-packages/cupid"
-cp -r "$top/src/files/." "$t/"
+cp -r "$top/src/overlay/." "$t/"
+find "$t" -type d -name __pycache__ -prune -exec rm -r -- {} +
 cp "$top"/src/cupid/*.py "$t/usr/lib/python3/dist-packages/cupid/"
-if [ -e "$top/diag/cupid-diag" ]; then cp "$top/diag/cupid-diag" "$t/usr/bin/"; fi
 find "$t" -type f -exec chmod 644 {} +
 chmod 755 "$t"/usr/bin/* "$t"/usr/lib/cupid/* "$t"/usr/lib/systemd/system-{generators,shutdown}/* \
 	"$t"/usr/share/initramfs-tools/hooks/* "$t"/etc/initramfs/post-update.d/* \

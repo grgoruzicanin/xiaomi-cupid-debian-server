@@ -18,7 +18,7 @@ def test_defaults_match_the_requirements(tmp_path):
 
 def test_shipped_file_lists_every_setting_with_its_default():
     import os
-    c = os.path.join(os.path.dirname(__file__), "..", "..", "src", "files", "etc", "cupid", "cupid.conf")
+    c = os.path.join(os.path.dirname(__file__), "..", "..", "src", "overlay", "etc", "cupid", "cupid.conf")
     text = open(c, encoding="utf-8").read()
     import configparser
     cp = configparser.ConfigParser(inline_comment_prefixes=("#",))

@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-PATH = os.path.join(os.path.dirname(__file__), "..", "..", "diag", "cupid-diag")
+PATH = os.path.join(os.path.dirname(__file__), "../../src/overlay/usr/bin/cupid-diag")
 loader = importlib.machinery.SourceFileLoader("cupid_diag", PATH)
 diag = importlib.util.module_from_spec(importlib.util.spec_from_loader("cupid_diag", loader))
 loader.exec_module(diag)

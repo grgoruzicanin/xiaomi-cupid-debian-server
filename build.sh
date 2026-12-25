@@ -6,7 +6,7 @@
 # Results are in ./release. All inputs are pinned in versions.env.
 set -euo pipefail
 top=$(cd "$(dirname "$0")" && pwd)
-work=${1:-$top/out}
+work=${1:-$top/build}
 mkdir -p "$work" "$top/release"
 work=$(cd "$work" && pwd)
 

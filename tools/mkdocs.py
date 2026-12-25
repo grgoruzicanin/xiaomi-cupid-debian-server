@@ -18,7 +18,7 @@ PAGES = [("index", "Overview"), ("install", "Install"), ("operate", "Everyday us
 def settings():
     """Table of all settings with the comments of the shipped file."""
     rows, sec = [], ""
-    with open(os.path.join(TOP, "src/files/etc/cupid/cupid.conf"), encoding="utf-8") as f:
+    with open(os.path.join(TOP, "src/overlay/etc/cupid/cupid.conf"), encoding="utf-8") as f:
         for line in f:
             if m := re.match(r"\[(\w+)\]", line):
                 sec = m[1]

@@ -7,7 +7,7 @@
 .env.local
 
 # build.sh outputs and generated guides (sources live in docs/src/)
-/out/
+/build/
 /release/
 /docs/*.html
 cupid-server-*.zip

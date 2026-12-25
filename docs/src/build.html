@@ -20,8 +20,8 @@
 <h2 id="kernel">Newer kernel</h2>
 <ol>
 <li>Set <code>KERNEL_VERSION</code>, <code>KERNEL_URL</code> and <code>KERNEL_SHA256</code> in <code>versions.env</code>. The checksum is in <code>sha256sums.asc</code> on kernel.org.</li>
-<li>Run <code>kernel/build.sh out</code>. It stops if a patch no longer applies or an option of <code>kernel/config/cupid-server.config</code> cannot be set.</li>
-<li>Copy <code>out/debs/linux-image-….deb</code> to the server and install it with <code>sudo apt install ./linux-image-….deb</code>, then restart. The kernel starts on trial.</li>
+<li>Run <code>kernel/build.sh</code>. It stops if a patch no longer applies or an option of <code>kernel/config/cupid-server.config</code> cannot be set.</li>
+<li>Copy <code>build/debs/linux-image-….deb</code> to the server and install it with <code>sudo apt install ./linux-image-….deb</code>, then restart. The kernel starts on trial.</li>
 </ol>
 <p>For a small change of patches, device tree or configuration, increase <code>KERNEL_PKGREV</code>. The number is part of the kernel's name, so the old and the new kernel can be installed side by side. The highest version is started.</p>
 <h2 id="code">Where things are</h2>
@@ -29,7 +29,7 @@
 <tr><td><code>src/cupid/power.py</code></td><td>Decisions about charging, power loss and heat, without any hardware access</td></tr>
 <tr><td><code>src/cupid/powerd.py</code>, <code>panel.py</code></td><td>The two services: power, and display with buttons</td></tr>
 <tr><td><code>src/cupid/slots.py</code>, <code>gpt.py</code></td><td>Trial starts and rollback</td></tr>
-<tr><td><code>src/files/</code></td><td>Everything that is copied into the system as it is: units, scripts, settings</td></tr>
+<tr><td><code>src/overlay/</code></td><td>Files installed at matching system paths: units, scripts, settings and the diagnostic tool</td></tr>
 <tr><td><code>kernel/dts/</code></td><td>Description of the phone's hardware for the kernel</td></tr>
 <tr><td><code>tests/</code></td><td><code>python3 -m pytest tests/unit</code> runs on any computer</td></tr>
 </table></div>

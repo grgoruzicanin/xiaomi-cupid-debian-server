@@ -7,7 +7,7 @@ if [ -z "${INNER:-}" ]; then
 	for s in "${1:-sh}" "busybox sh"; do INNER=1 $s "$0"; done
 	exit
 fi
-. "$here/../../src/files/usr/share/cupid/initramfs/cupid-select.sh"
+. "$here/../../src/overlay/usr/share/cupid/initramfs/cupid-select.sh"
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 CUPID_TOP=$T CUPID_BOOT_CUR=$T/cur CUPID_BOOT_ALT=$T/alt
