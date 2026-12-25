@@ -1,0 +1,42 @@
+# Everything that is installed on purpose; dependencies come on top,
+# recommended packages do not.
+
+# base system
+systemd-sysv
+udev
+dbus
+apt
+ca-certificates
+ubuntu-keyring
+tzdata
+sudo
+systemd-resolved
+systemd-timesyncd
+apparmor
+unattended-upgrades
+systemd-zram-generator
+btrfs-progs
+
+# access and network
+openssh-server
+network-manager
+netplan.io
+wpasupplicant
+wireless-regdb
+modemmanager
+bluez
+iproute2
+iputils-ping
+
+# tools an administrator expects
+nano
+less
+curl
+bash-completion
+usbutils
+iw
+
+# firmware: Wi-Fi/Bluetooth, GPU microcode, USB Ethernet adapters
+linux-firmware-qualcomm-wireless
+linux-firmware-qualcomm-graphics
+linux-firmware-realtek

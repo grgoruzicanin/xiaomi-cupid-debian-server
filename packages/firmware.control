@@ -1,0 +1,9 @@
+Package: cupid-firmware
+Version: @VERSION@
+Architecture: all
+Maintainer: Xiaomi 12 Home Server <root@localhost>
+Section: non-free/kernel
+Priority: optional
+Description: Signed coprocessor firmware for the Xiaomi 12
+ Battery and charger (ADSP), modem, IPA, GPU and video codec firmware as
+ shipped by Xiaomi.

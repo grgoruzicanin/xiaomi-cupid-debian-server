@@ -1,0 +1,3 @@
+# only what this phone needs; storage and USB are part of the kernel
+MODULES=list
+COMPRESS=zstd

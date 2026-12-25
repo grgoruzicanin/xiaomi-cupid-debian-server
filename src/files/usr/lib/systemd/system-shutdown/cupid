@@ -1,0 +1,13 @@
+#!/bin/sh
+# Last step of a shutdown. When external power came back while the system was
+# already going down because of a power loss, nothing would start it again (the
+# cable is plugged in, so there is no new "power connected" event): restart.
+[ "$1" = poweroff ] || exit 0
+grep -qs -e power-loss -e battery-empty /run/cupid/shutdown-reason || exit 0
+for s in /sys/class/power_supply/qcom-battmgr-usb /sys/class/power_supply/qcom-battmgr-wls; do
+	if [ "$(cat $s/online 2>/dev/null)" = 1 ]; then
+		echo "cupid: external power is back, restarting" >/dev/kmsg
+		/usr/lib/klibc/bin/reboot
+	fi
+done
+exit 0

@@ -1,0 +1,48 @@
+<h1>Install</h1>
+<p class="lead">About 15 minutes. The computer does the work; you press buttons on the phone once.</p>
+<div class="note stop"><p><b>This erases everything on the phone</b>, including Android. Save your photos and files first. Firmware, modem calibration, IMEI and the bootloader stay untouched.</p></div>
+<h2 id="need">What you need</h2>
+<ul>
+<li>A Xiaomi 12, model <b>2201123G</b> or <b>2201123C</b> (“cupid”), with an <b>unlocked bootloader</b>. The 12 Pro, 12X, 12S and 12T are different phones; the installer refuses them.</li>
+<li>A computer with Linux, a USB data cable, and a battery that is not empty.</li>
+<li>The two files in the folder <code>release</code>, kept together.</li>
+</ul>
+<h3>Prepare the computer</h3>
+<p>On Ubuntu or Debian:</p>
+<pre><code>sudo apt install python3 fastboot openssh-client android-sdk-platform-tools-common</code></pre>
+<p>Windows works too, with Python from python.org, Google's <i>platform-tools</i> folder next to the installer, and Google's USB driver selected as “Android Bootloader Interface” for the phone in fastboot mode.</p>
+<h2 id="steps">Steps</h2>
+<ol class="steps">
+<li><b>Start the installer.</b> It opens in your browser and is reachable only from this computer.
+<pre><code>cd release
+sha256sum -c SHA256SUMS
+python3 cupid-installer.pyz</code></pre></li>
+<li><b>Fill in the settings.</b> Host name, user, Wi-Fi and SSH key. Your existing public keys are filled in. If you have none, choose <i>Create a key on this computer</i>. Without a key, leave the field empty and tick <i>Also allow login with the password</i>; the password then works everywhere, also for reinstallations and the rescue system. A key is the safer choice. Enter the right Wi-Fi country, otherwise some channels stay unused.</li>
+<li><b><span class="phone">On the phone:</span> start fastboot mode.</b> Switch the phone off. Hold <kbd>Volume down</kbd> + <kbd>Power</kbd> until <b>FASTBOOT</b> appears. Connect the cable.</li>
+<li><b>Run the hardware check.</b> The installer verifies the model, the unlocked bootloader and every partition size. Then it starts the new system from memory and tests display, buttons, storage, USB and sensors. Nothing has been written at this point; if something fails, restart the phone and it is as before.</li>
+<li><b>Type <code>ERASE</code> and install.</b> All files are verified before the first write. Writing takes one to three minutes. Do not unplug the cable.</li>
+<li><b>Wait for the first start.</b> The phone restarts by itself, applies your settings and connects to the network. The installer shows when it answers, normally after about two minutes.
+<pre><code>ssh admin@home-server.local</code></pre>
+If the name is not found, press <kbd>Power</kbd> on the phone: the display shows the IP address.</li>
+</ol>
+<div class="note"><p>The phone shows a warning about the unlocked bootloader at every start. That is normal, and it continues by itself after five seconds.</p></div>
+<h2 id="after">After the installation</h2>
+<ul>
+<li>Connect the phone to a good USB-C charger or a dock with power delivery. A computer's USB port gives too little power for a server under load.</li>
+<li>Reserve the phone's IP address in your router, or set a fixed one in the installer.</li>
+<li>Leave the phone uncovered and out of the sun. Heat ages the battery more than anything else.</li>
+<li>Keep the <code>release</code> folder. It is also your recovery medium.</li>
+</ul>
+<h2 id="cli">Without a browser</h2>
+<pre><code>python3 cupid-installer.pyz example &gt; my-server.json
+nano my-server.json
+python3 cupid-installer.pyz usb --settings my-server.json</code></pre>
+<p>The settings file contains your Wi-Fi password. Delete it afterwards or keep it private.</p>
+<h2 id="trouble">If something goes wrong</h2>
+<div class="table"><table>
+<tr><th>Problem</th><th>Solution</th></tr>
+<tr><td>“No phone in FASTBOOT mode found”</td><td>Try another cable (many only charge) and a port directly on the computer. Check that the phone shows FASTBOOT.</td></tr>
+<tr><td>“this user may not access it”</td><td>Install <code>android-sdk-platform-tools-common</code> and plug the cable in again.</td></tr>
+<tr><td>The hardware check gives no answer</td><td>Look at the phone. If it shows <i>HARDWARE CHECK</i> without errors, only the USB network is missing: disconnect a VPN and check the computer's firewall. <kbd>Volume down</kbd> + <kbd>Power</kbd> for 15 seconds returns to fastboot.</td></tr>
+<tr><td>The server does not appear in the network</td><td>After five minutes without a network the phone starts <a href="operate.html#maintenance">maintenance mode</a> by itself: connect the cable and log in at <code>172.16.42.1</code>.</td></tr>
+</table></div>

@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+UNITS="cupid-powerd cupid-panel cupid-firstboot cupid-health cupid-usb-network cupid-offline-rescue cupid-poweroff cupid-wifi-firmware cupid-modem-data cupid-sim rmtfs tqftpserv"
+if [ "$1" = configure ]; then
+	py3compile -p cupid-server 2>/dev/null || true
+	for u in $UNITS; do systemctl enable -q "$u.service"; done
+	systemctl disable -q getty@tty1.service 2>/dev/null || true
+	if [ -d /run/systemd/system ]; then
+		systemctl daemon-reload
+		systemd-tmpfiles --create cupid.conf
+		systemctl try-reload-or-restart cupid-powerd.service cupid-panel.service || true
+		update-initramfs -u
+	fi
+fi

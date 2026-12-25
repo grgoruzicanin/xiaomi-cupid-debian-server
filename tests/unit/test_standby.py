@@ -1,0 +1,22 @@
+"""Was the phone started by the cable? Values seen on the phone: 0x80010 cable
+after a shutdown, 0x80001 restart."""
+import os
+import shutil
+import subprocess
+
+import pytest
+
+GEN = os.path.join(os.path.dirname(__file__), "../../src/files/usr/lib/systemd/system-generators/cupid-standby")
+
+
+@pytest.mark.skipif(not shutil.which("sh"), reason="needs a shell")
+@pytest.mark.parametrize("cmdline,cable", [
+    ("ro bootinfo.pureason=0x80010 x=y", True), ("bootinfo.pureason=0x80020", True),
+    ("androidboot.mode=charger", True), ("bootinfo.pureason=0x80080 ro", False),
+    ("bootinfo.pureason=0x80001", False), ("bootinfo.pureason=0x80090", False), ("quiet ro", False)])
+def test_start_by_cable(tmp_path, cmdline, cable):
+    f = tmp_path / "cmdline"
+    f.write_text(cmdline + "\n")
+    r = subprocess.run(["sh", GEN, "--check"], env={**os.environ, "CUPID_CMDLINE": f.as_posix()},
+                       capture_output=True, text=True, check=True)
+    assert (r.stdout.strip() == "external power") is cable

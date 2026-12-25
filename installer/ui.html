@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xiaomi 12 Home Server Installer</title>
+<style>
+:root{--bg:#f4f5f3;--card:#fff;--ink:#1d2320;--dim:#5e6963;--line:#d9deda;--acc:#0b6b4f;--acc-ink:#fff;--bad:#a92b1f;--badbg:#fbeae7;--ok:#0b6b4f;--okbg:#e5f3ed;--warn:#7a5200;--warnbg:#fdf3dc;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#141816;--card:#1d2320;--ink:#e8ece9;--dim:#9aa69f;--line:#343d38;--acc:#46b78f;--acc-ink:#08140f;--bad:#ff9d8f;--badbg:#3a1f1b;--ok:#6fd0ab;--okbg:#17332a;--warn:#f0c667;--warnbg:#352b14;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Ubuntu,sans-serif}
+main{max-width:760px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:26px;margin:0 0 4px;letter-spacing:-.01em}
+h2{font-size:18px;margin:0 0 14px}
+p{margin:0 0 12px}
+.dim{color:var(--dim)}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;margin-top:18px}
+.steps{display:flex;gap:8px;margin:22px 0 0;padding:0;list-style:none;flex-wrap:wrap}
+.steps li{padding:5px 12px;border-radius:99px;border:1px solid var(--line);color:var(--dim);font-size:14px}
+.steps li.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 5px}
+label small,.hint{font-weight:400;color:var(--dim);font-size:13.5px}
+input[type=text],input[type=password],input[type=number],select,textarea{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px}
+textarea{font:13px/1.45 ui-monospace,Consolas,monospace;min-height:74px;resize:vertical}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 45%,transparent);outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+@media(max-width:560px){.row{grid-template-columns:1fr}}
+.check{display:flex;gap:9px;align-items:flex-start;font-weight:400;margin:12px 0 0;font-size:15px}
+.check input{width:18px;height:18px;margin:3px 0 0;accent-color:var(--acc);flex:none}
+details{border-top:1px solid var(--line);margin-top:18px;padding-top:12px}
+summary{cursor:pointer;font-weight:600}
+button{font:inherit;font-weight:600;border-radius:8px;padding:10px 18px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.go{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+button:disabled{opacity:.5;cursor:default}
+.bar{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.choice{grid-template-columns:1fr}}
+.choice button{text-align:left;padding:16px;font-weight:400}
+.choice b{display:block;margin-bottom:4px}
+.choice button[aria-pressed=true]{border:2px solid var(--acc);padding:15px}
+.msg{border-radius:8px;padding:11px 14px;margin:14px 0 0}
+.bad{background:var(--badbg);color:var(--bad)}.good{background:var(--okbg);color:var(--ok)}.warn{background:var(--warnbg);color:var(--warn)}
+progress{width:100%;height:10px;accent-color:var(--acc);margin-top:8px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.5 ui-monospace,Consolas,monospace;overflow:auto;max-height:280px;margin:12px 0 0;white-space:pre-wrap}
+ol{padding-left:22px;margin:0 0 12px}li{margin:4px 0}
+kbd{font:600 13px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--bg)}
+code{font:14px ui-monospace,Consolas,monospace}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}dt{color:var(--dim)}dd{margin:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Xiaomi 12 Home Server</h1>
+<p class="dim" id="release">Looking for the release archive…</p>
+<ol class="steps" id="steps"><li>Settings</li><li>Phone</li><li>Install</li><li>Done</li></ol>
+
+<div id="p0">
+<section>
+<h2>What do you want to do?</h2>
+<div class="choice">
+<button type="button" data-mode="usb" aria-pressed="true"><b>Install over USB</b><span class="dim">New phone, or replace everything on it.</span></button>
+<button type="button" data-mode="ssh" aria-pressed="false"><b>Reinstall over SSH</b><span class="dim">The server runs already. The old system stays as a fallback.</span></button>
+</div>
+<label class="check" id="keepbox" hidden><input type="checkbox" id="keep" checked><span>Keep the server's current settings</span></label>
+</section>
+<form id="form">
+<section class="cfg"><h2>Server</h2>
+<div class="row">
+<div><label for="hostname">Host name</label><input type="text" id="hostname" value="home-server" autocomplete="off" spellcheck="false"></div>
+<div><label for="timezone">Time zone</label><input type="text" id="timezone" list="zones" autocomplete="off" spellcheck="false"><datalist id="zones"></datalist></div>
+<div><label for="user">User name</label><input type="text" id="user" value="admin" autocomplete="off" spellcheck="false"></div>
+<div><label for="password">Password <small>for sudo, and for login if allowed below</small></label><input type="password" id="password" autocomplete="new-password"></div>
+</div>
+<label class="check"><input type="checkbox" id="nopw"><span>Allow sudo without a password <span class="hint">(anyone with your SSH key is then root)</span></span></label>
+</section>
+<section class="cfg"><h2>SSH access</h2>
+<label for="keys">Public keys <small>one per line; these computers may log in</small></label>
+<textarea id="keys" spellcheck="false"></textarea>
+<div class="bar" style="margin-top:8px"><button type="button" id="newkey">Create a key on this computer</button></div>
+<label class="check"><input type="checkbox" id="pwlogin"><span>Also allow login with the password <span class="hint">(less secure)</span></span></label>
+</section>
+<section class="cfg"><h2>Wi-Fi</h2>
+<div class="row">
+<div><label for="ssid">Network name</label><input type="text" id="ssid" autocomplete="off" spellcheck="false"></div>
+<div><label for="psk">Password</label><input type="password" id="psk" autocomplete="off"></div>
+<div><label for="country">Country <small>two letters, sets the allowed channels</small></label><input type="text" id="country" maxlength="2" placeholder="DE" autocomplete="off" spellcheck="false"></div>
+<div><label class="check" style="margin-top:42px"><input type="checkbox" id="hidden"><span>Hidden network</span></label></div>
+</div>
+<p class="hint" style="margin-top:12px">Leave the name empty if you use only a USB-C dock with Ethernet or a SIM card.</p>
+<details><summary>Fixed IP address</summary>
+<div class="row">
+<div><label for="ip">Address</label><input type="text" id="ip" placeholder="192.168.1.10/24" autocomplete="off"></div>
+<div><label for="gateway">Router</label><input type="text" id="gateway" placeholder="192.168.1.1" autocomplete="off"></div>
+<div><label for="dns">DNS servers <small>optional</small></label><input type="text" id="dns" autocomplete="off"></div>
+</div></details>
+<details><summary>Mobile data (SIM card)</summary>
+<label class="check"><input type="checkbox" id="cell"><span>Use the SIM card for internet when there is no other connection</span></label>
+<div class="row">
+<div><label for="apn">APN <small>empty: automatic</small></label><input type="text" id="apn" autocomplete="off"></div>
+<div><label for="pin">SIM PIN</label><input type="password" id="pin" autocomplete="off" inputmode="numeric"></div>
+<div><label for="apnuser">APN user</label><input type="text" id="apnuser" autocomplete="off"></div>
+<div><label for="apnpw">APN password</label><input type="password" id="apnpw" autocomplete="off"></div>
+</div>
+<label class="check"><input type="checkbox" id="roaming"><span>Allow roaming</span></label></details>
+</section>
+<section class="cfg"><h2>Battery and power</h2>
+<div class="row">
+<div><label for="c1">Start charging below <small>%</small></label><input type="number" id="c1" value="50" min="15" max="95"></div>
+<div><label for="c2">Stop charging at <small>%</small></label><input type="number" id="c2" value="70" min="20" max="100"></div>
+<div><label for="c3">Charging current <small>mA</small></label><input type="number" id="c3" value="500" min="100" max="3000" step="50"></div>
+<div><label for="c4">Shut down after a power loss of <small>seconds</small></label><input type="number" id="c4" value="60" min="0" max="86400"></div>
+</div>
+<p class="hint" style="margin-top:12px">These and all other settings can be changed later on the server with <code>cupid set</code>.</p>
+</section>
+<section id="sshbox" hidden><h2>Current server</h2>
+<div class="row">
+<div><label for="host">Address or host name</label><input type="text" id="host" autocomplete="off" spellcheck="false"></div>
+<div><label for="suser">User name on it</label><input type="text" id="suser" value="admin" autocomplete="off" spellcheck="false"></div>
+<div><label for="spw">Password <small>for login and sudo</small></label><input type="password" id="spw" autocomplete="off"></div>
+</div>
+<label class="check"><input type="checkbox" id="erase"><span>Erase <code>/home</code> and <code>/srv</code> once the new system works <span class="hint">(otherwise your files stay)</span></span></label>
+</section>
+<div class="msg bad" id="err0" role="alert" hidden></div>
+<div class="bar"><button class="go" id="next">Continue</button></div>
+</form>
+</div>
+
+<div id="p1" hidden>
+<section id="connect">
+<h2>Connect the phone in fastboot mode</h2>
+<ol>
+<li>Switch the phone off. If it does not react, hold <kbd>Power</kbd> for 15 seconds.</li>
+<li>Hold <kbd>Volume down</kbd> and <kbd>Power</kbd> until <b>FASTBOOT</b> appears.</li>
+<li>Connect it to this computer with a USB data cable.</li>
+</ol>
+<p class="dim" id="fbstate">Waiting for the phone…</p>
+</section>
+<section id="found" hidden><h2>Phone found</h2><dl id="facts"></dl></section>
+<section id="hw" hidden><h2>Hardware check</h2>
+<p>Starts the new system from memory and tests the hardware. Nothing is written to the phone.</p>
+<div id="hwres"></div>
+<div class="bar"><button class="go" id="validate">Start the check</button><button id="skip">Skip</button></div>
+</section>
+<div class="bar"><button id="back">Back</button></div>
+</div>
+
+<div id="p2" hidden>
+<section id="confirm"><h2>Erase the phone and install</h2>
+<div class="msg warn" id="warntext"></div>
+<label for="word">Type <code id="need">ERASE</code> to continue</label>
+<input type="text" id="word" autocomplete="off" spellcheck="false">
+<div class="bar"><button class="go" id="install" disabled>Install</button><button id="back2">Back</button></div>
+</section>
+</div>
+
+<div id="p3" hidden><section><h2 id="donehead">The server is starting</h2>
+<p id="donetext"></p>
+<pre id="cmd"></pre>
+<p class="dim" id="online" style="margin-top:12px"></p>
+</section></div>
+
+<section id="work" hidden><h2 id="worktitle">Working</h2><progress id="prog" max="1" value="0"></progress><pre id="log" aria-live="polite"></pre></section>
+<div class="msg bad" id="err" role="alert" hidden></div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),token=location.hash.slice(1);
+let mode="usb",page=0,state={},settings=null,pwKept={};
+async function api(path,body){
+  const r=await fetch("/api/"+path,{method:body===undefined?"GET":"POST",headers:{"X-Token":token,"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({error:"The installer did not answer."}));
+  if(j.error)throw new Error(j.error);
+  return j;
+}
+function show(n){page=n;$("need").textContent=mode==="ssh"&&($("keep").checked||!$("erase").checked)?"INSTALL":"ERASE";for(let i=0;i<4;i++){$("p"+i).hidden=i!==n;$("steps").children[i].classList.toggle("on",i===n)}scrollTo(0,0)}
+function fail(id,e){$(id).textContent=e.message||e;$(id).hidden=false;$(id).scrollIntoView({block:"nearest"})}
+function setMode(m){mode=m;document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===m));
+  $("sshbox").hidden=$("keepbox").hidden=m!=="ssh";layout()}
+function layout(){const keep=mode==="ssh"&&$("keep").checked;document.querySelectorAll(".cfg").forEach(s=>s.hidden=keep)}
+document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+$("keep").onchange=layout;
+function collect(){
+  const v=id=>$(id).value.trim(),on=id=>$(id).checked;
+  return{hostname:v("hostname"),timezone:v("timezone"),user:{name:v("user"),password:$("password").value,sudo_without_password:on("nopw")},
+    ssh:{authorized_keys:$("keys").value.split("\n").map(x=>x.trim()).filter(Boolean),password_login:on("pwlogin")},
+    wifi:v("ssid")?{ssid:$("ssid").value,password:$("psk").value,country:v("country"),hidden:on("hidden")}:null,
+    address:v("ip")?{ip:v("ip"),gateway:v("gateway"),dns:v("dns").split(/[\s,]+/).filter(Boolean)}:null,
+    cellular:on("cell")?{apn:v("apn"),pin:v("pin"),username:v("apnuser"),password:$("apnpw").value,roaming:on("roaming")}:null,
+    settings:{"battery.charge_start":+v("c1"),"battery.charge_stop":+v("c2"),"battery.charge_current_ma":+v("c3"),"power.shutdown_delay":+v("c4")},
+    erase_data:mode==="ssh"&&on("erase")};
+}
+$("form").onsubmit=async e=>{e.preventDefault();$("err0").hidden=true;$("next").disabled=true;
+  try{
+    const keep=mode==="ssh"&&$("keep").checked;
+    if(!keep){settings=(await api("check",collect())).ok}
+    if(mode==="ssh"){
+      if(!$("host").value.trim())throw new Error("Give the address of the current server.");
+      $("warntext").textContent=keep?"The new system is installed next to the running one and started. If it does not work, the phone returns to the current system by itself.":"The new system with the new settings is installed next to the running one. If it does not work, the phone returns to the current system by itself."+($("erase").checked?" Files in /home and /srv are erased once it works.":"");
+      $("confirm").querySelector("h2").textContent="Install the new system";show(2);
+    }else{
+      $("warntext").textContent="This erases everything on the phone: the operating system, apps, photos and files. It cannot be undone. Firmware, modem calibration and the bootloader are not touched.";
+      $("confirm").querySelector("h2").textContent="Erase the phone and install";show(1);poll();
+    }
+  }catch(x){fail("err0",x)}finally{$("next").disabled=false}};
+$("newkey").onclick=async()=>{try{const k=(await api("newkey",{})).key;$("keys").value=($("keys").value.trim()+"\n"+k).trim();$("newkey").disabled=true}catch(x){fail("err0",x)}};
+$("back").onclick=$("back2").onclick=()=>{$("err").hidden=true;$("word").value="";$("install").disabled=true;show(0)};
+async function poll(){
+  if(page!==1)return;
+  if(!state.busy)try{
+    const d=await api("phone");
+    $("fbstate").textContent=d.message||"Waiting for the phone…";
+    $("connect").hidden=!!d.facts;$("found").hidden=$("hw").hidden=!d.facts;
+    if(d.facts){$("facts").replaceChildren(...d.facts.flatMap(([k,v])=>{const a=document.createElement("dt"),b=document.createElement("dd");a.textContent=k;b.textContent=v;return[a,b]}));return}
+  }catch(x){$("fbstate").textContent=x.message}
+  setTimeout(poll,2000);
+}
+async function job(name,body,title){
+  $("err").hidden=true;$("work").hidden=false;$("worktitle").textContent=title;$("log").textContent="";$("prog").value=0;state.busy=true;
+  document.querySelectorAll("button").forEach(b=>b.disabled=true);
+  try{
+    await api(name,body);
+    for(;;){
+      await new Promise(r=>setTimeout(r,700));
+      const s=await api("job");
+      $("log").textContent=s.log.join("\n");$("log").scrollTop=1e9;
+      if(s.progress)$("prog").value=s.progress;else $("prog").removeAttribute("value");
+      if(s.failed)throw new Error(s.failed);
+      if(s.done)return s.result;
+    }
+  }finally{state.busy=false;document.querySelectorAll("button").forEach(b=>b.disabled=false);$("install").disabled=$("word").value!==$("need").textContent}
+}
+$("validate").onclick=async()=>{
+  try{
+    const r=await job("validate",{},"Checking the hardware");
+    $("work").hidden=true;
+    const box=document.createElement("div");box.className="msg "+(r.failed.length?"bad":"good");
+    box.textContent=r.failed.length?"Failed: "+r.failed.join("; ")+". Do not install before this is solved.":"All checks passed.";
+    const pre=document.createElement("pre");pre.textContent=r.lines.join("\n");
+    $("hwres").replaceChildren(box,pre);
+    $("validate").textContent=r.failed.length?"Repeat the check":"Continue";
+    $("skip").hidden=!r.failed.length;$("skip").textContent="Install anyway";
+    if(!r.failed.length)$("validate").onclick=()=>show(2);
+  }catch(x){fail("err",x)}};
+$("skip").onclick=()=>show(2);
+$("word").oninput=()=>{$("install").disabled=$("word").value!==$("need").textContent};
+$("install").onclick=async()=>{
+  const keep=mode==="ssh"&&$("keep").checked;
+  try{
+    const r=await job(mode==="ssh"?"reinstall":"install",{settings:keep?null:settings,host:$("host").value.trim(),user:$("suser").value.trim(),sudo_password:$("spw").value},"Installing. Keep the cable and the power connected");
+    $("work").hidden=true;show(3);
+    const host=keep?$("host").value.trim():(settings.address?settings.address.ip.split("/")[0]:settings.hostname+".local"),user=keep?$("suser").value.trim():settings.user.name;
+    $("donetext").textContent=(mode==="ssh"?"The restart":"The first start")+" takes up to two minutes. The phone connects by itself; then log in with:";
+    $("cmd").textContent="ssh "+user+"@"+host;
+    watch(host);
+  }catch(x){fail("err",x)}};
+async function watch(host){
+  let restarted=mode!=="ssh"; // the old system still answers for some seconds
+  for(let i=0;i<200;i++){
+    try{const up=(await api("online?host="+encodeURIComponent(host))).online;if(!up)restarted=true;else if(restarted){$("donehead").textContent="The server is ready";$("online").textContent=host+" answers.";return}}catch(x){}
+    $("online").textContent="Waiting for "+host+" …";
+    await new Promise(r=>setTimeout(r,3000));
+  }
+  $("online").textContent="No answer yet. If the name is not found, look up the address on the phone's display (press Power) or in your router.";
+}
+(async()=>{
+  $("timezone").value=Intl.DateTimeFormat().resolvedOptions().timeZone||"Etc/UTC";
+  try{Intl.supportedValuesOf("timeZone").forEach(z=>{const o=document.createElement("option");o.value=z;$("zones").append(o)})}catch(x){}
+  try{const i=await api("info");$("release").textContent=i.release;$("keys").value=i.keys.join("\n");$("newkey").hidden=i.keys.length>0;if(i.problem)fail("err",i.problem)}catch(x){fail("err",x)}
+  show(0);
+})();
+</script>
+</body>
+</html>

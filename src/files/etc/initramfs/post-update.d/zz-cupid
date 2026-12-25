@@ -1,0 +1,11 @@
+#!/bin/sh
+# /etc/initramfs/post-update.d/zz-cupid: puts a new kernel or initramfs into
+# the boot slot, on trial. Does nothing while an image is being built.
+set -e
+[ -n "$1" ] || exit 0
+[ -e /run/cupid/boot.json ] || exit 0
+[ "$(systemctl is-system-running 2>/dev/null)" != offline ] || exit 0
+# Only the newest installed kernel becomes the boot image
+newest=$(ls /boot/vmlinuz-* | sed 's|.*/vmlinuz-||' | sort -V | tail -n1)
+[ "$1" = "$newest" ] || exit 0
+exec /usr/bin/cupid boot-image "$1"

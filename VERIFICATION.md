@@ -1,0 +1,61 @@
+# Verification
+
+Version 1.0.0, kernel 7.3.11-4, tested on 25 December 2026 on one Xiaomi 12
+("cupid", 8/256 GB), with a USB-C fast charger and with a computer's USB port.
+
+"Phone" means observed on the real phone, with its log as evidence. "Test" means
+an automated test (`tests/`). Everything else is listed under "Not tested".
+
+## Works
+
+| Function | Evidence |
+|---|---|
+| Hardware check from memory, nothing written | Phone: 10 of 10 checks |
+| Installation over USB, through the browser page | Phone: about 20 s; 22 s later it is on the Wi-Fi and accepts SSH without touching the phone |
+| Login with only a password, no SSH key | Phone: server, remote reinstallation and rescue system; a wrong password is refused |
+| Refusal of other phones, partition layouts, damaged files | Test |
+| Reinstallation over SSH and Wi-Fi | Phone, through the browser page: 53 s with the restart; `/home`, `/srv` and SSH identity kept |
+| Interrupted upload | Phone: running system unchanged, partial file removed |
+| Update that does not start | Phone: three starts cut short, previous image restored on the fourth |
+| Update that starts but whose SSH is broken | Phone: noticed, previous system back after the deadline (120 s for the test, default 600 s) |
+| `cupid rollback`, back and forth | Phone |
+| Power fails and returns within 60 s | Phone: 38 s on battery, countdown cancelled |
+| Power fails for longer | Phone: safe shutdown after 62 s, starts by itself when power returns |
+| Off with the power button | Phone: stays off after unplugging and plugging in; button starts it |
+| Heat shutdown | Phone, with the limit lowered to 60 °C: shutdown, cooling in off mode, start by itself |
+| Throttling | Phone: full load settles at 79 to 80 °C |
+| Battery held between thresholds | Phone: 22 mA average while holding |
+| Slow charging | Phone: 532 mA on average at a setting of 500 mA, briefly up to 740 mA; none above 40 °C |
+| Frozen kernel | Phone: hardware watchdog restarts it, reachable again within a minute |
+| Display, brightness, timeout, buttons, maintenance mode | Phone |
+| Maintenance mode by itself after 5 minutes without network | Phone |
+| Rescue system with SSH login over USB | Phone: with a key and with the password; disk opened, files read |
+| Wi-Fi | Phone: 5 GHz, about 630 Mbit/s |
+| Hardware video | Phone: H.264 decoding identical to software, H.264 and HEVC encoding, four 1080p jobs in parallel |
+| Docker | Phone: containers with limits, port forwarding, access from the network; removed again |
+| Diagnostics report | Phone: 29 of 30 checks (no SIM); searched for passwords, keys, addresses and names |
+| Clock, start time, memory | Phone: about 18 s to start, about 600 MB in use |
+
+## Not tested
+
+| Function | How to test |
+|---|---|
+| USB-C dock: Ethernet, drives, SD card, power through the dock | `docs/diagnostics.html`, "Dock" |
+| Mobile data (the modem runs; no SIM card was available) | `docs/diagnostics.html`, "SIM card" |
+| Bluetooth with a real device (the adapter starts) | `bluetoothctl` |
+| Emergency shutdown at 10 % battery on the phone (Test only) | needs an almost empty battery |
+| Power returning during the shutdown (Test only) | `docs/diagnostics.html`, "Power failure" |
+| Volume buttons for the rescue system during the start (the system itself is tested) | `docs/recovery.html` |
+| VP9 and HEVC decoding, 10 bit, more than 1080p | |
+| Building on x86-64, installing from a Linux computer | all builds ran on the phone, all installations from Windows |
+| Continuous operation for days, battery ageing | |
+
+## Does not work
+
+- **The bootloader does not count failed starts** (counter unchanged after three).
+  A kernel that cannot start at all has to be replaced over USB.
+- **The charge in percent can jump.** The tested phone's battery is aged (932 cycles,
+  62 % health); after a cold night switched off it showed 30 % instead of 50 % at the same voltage.
+- **No real battery bypass.** The charger only accepts an input current limit; the
+  software uses it to keep the battery current near zero.
+- More in `docs/limits.html`.

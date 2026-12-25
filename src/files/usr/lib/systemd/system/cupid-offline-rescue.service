@@ -1,0 +1,12 @@
+[Unit]
+Description=Reconnect Wi-Fi, maintenance mode when there is no network after boot
+After=NetworkManager.service cupid-firstboot.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -m cupid.offline
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

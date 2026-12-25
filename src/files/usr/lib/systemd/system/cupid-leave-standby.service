@@ -1,0 +1,8 @@
+[Unit]
+# starts multi-user.target with "isolate", which must not stop this service
+IgnoreOnIsolate=yes
+Description=Start the server from off mode
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m cupid.standby --leave

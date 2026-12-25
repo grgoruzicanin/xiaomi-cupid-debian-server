@@ -1,0 +1,3 @@
+/dev/disk/by-partlabel/userdata  /      btrfs  noatime,compress=zstd:1,discard=async                0 0
+/dev/disk/by-partlabel/userdata  /home  btrfs  subvol=@home,noatime,compress=zstd:1,discard=async   0 0
+/dev/disk/by-partlabel/userdata  /srv   btrfs  subvol=@srv,noatime,compress=zstd:1,discard=async    0 0

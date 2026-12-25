@@ -1,0 +1,3 @@
+#!/bin/sh
+set -e
+command -v py3clean >/dev/null && py3clean -p cupid-server || true

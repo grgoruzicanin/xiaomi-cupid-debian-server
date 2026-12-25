@@ -1,0 +1,160 @@
+"""The daemon and off mode against a copy of the phone's sysfs files."""
+import json
+
+import pytest
+from cupid import hw, power, powerd, standby, state
+from cupid.config import Config
+
+
+class Tree:
+    def __init__(self, root):
+        self.root = root
+        self.bat = {"capacity": 60, "status": "Not charging", "current_now": 0, "voltage_now": 3900000, "temp": 300,
+                    "cycle_count": 932, "state_of_health": 62}
+        self.usb = {"online": 1, "voltage_now": 9000000, "usb_type": "C [PD]", "input_current_limit": 0,
+                    "night_charging": 0}
+        self.cpu, self.pmic = 40000, 38000
+        self.save()
+
+    def file(self, path, value=None):
+        f = self.root / path
+        if value is None:
+            return f.read_text()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(f"{value}\n")
+
+    def save(self):
+        for k, v in self.bat.items():
+            self.file("sys/class/power_supply/qcom-battmgr-bat/" + k, v)
+        for k, v in self.usb.items():
+            if k not in ("input_current_limit", "night_charging") or not \
+                    (self.root / "sys/class/power_supply/qcom-battmgr-usb" / k).exists():
+                self.file("sys/class/power_supply/qcom-battmgr-usb/" + k, v)
+        for i, (name, t) in enumerate((("cpu0-thermal", self.cpu), ("cpu7-thermal", self.cpu - 3000),
+                                       ("pm8350-thermal", self.pmic), ("gpuss-0", 39000))):
+            self.file(f"sys/class/thermal/thermal_zone{i}/type", name)
+            self.file(f"sys/class/thermal/thermal_zone{i}/temp", t)
+        for p, f in (("policy0", "300000 1000000 1800000"), ("policy7", "300000 2000000 3000000")):
+            self.file(f"sys/devices/system/cpu/cpufreq/{p}/scaling_available_frequencies", f)
+            if not (self.root / f"sys/devices/system/cpu/cpufreq/{p}/scaling_max_freq").exists():
+                self.file(f"sys/devices/system/cpu/cpufreq/{p}/scaling_max_freq", f.split()[-1])
+
+    def limit(self):
+        return int(self.file("sys/class/power_supply/qcom-battmgr-usb/input_current_limit")) // 1000
+
+    def night(self):
+        return int(self.file("sys/class/power_supply/qcom-battmgr-usb/night_charging"))
+
+    def max_freq(self):
+        return int(self.file("sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq"))
+
+
+@pytest.fixture
+def phone(tmp_path, monkeypatch):
+    t = Tree(tmp_path)
+    monkeypatch.setattr(hw, "ROOT", str(tmp_path))
+    monkeypatch.setattr(hw, "_zones", {})
+    monkeypatch.setattr(state, "RUN", str(tmp_path / "run"))
+    monkeypatch.setattr(state, "VAR", str(tmp_path / "var"))
+    return t
+
+
+class Runner:
+    def __init__(self, phone, cfg):
+        self.t, self.reasons, self.phone = 0.0, [], phone
+        self.d = powerd.Daemon(cfg, shutdown=self.reasons.append, clock=lambda: self.t)
+
+    def run(self, seconds):
+        end = self.t + seconds
+        while self.t < end:
+            self.phone.save()
+            self.t += self.d.tick()
+
+
+@pytest.fixture
+def r(phone, tmp_path):
+    return Runner(phone, Config(str(tmp_path / "none")))
+
+
+def test_hold_and_firmware_backstop(phone, r):
+    r.run(60)
+    assert r.d.charge.mode == power.HOLD and phone.night() == 1 and not r.reasons
+    phone.bat["current_now"] = -300000      # the battery drains: more input
+    before = phone.limit()
+    r.run(10)
+    assert phone.limit() > before
+
+
+def test_backstop_is_off_when_charging_beyond_it(phone, r):
+    r.d.cfg["battery.charge_stop"] = 90
+    r.run(5)
+    assert phone.night() == 0
+
+
+def test_power_loss_and_return(phone, r):
+    r.run(10)
+    phone.usb["online"] = 0
+    phone.bat["current_now"] = -500000
+    r.run(30)
+    s = json.loads((phone.root / "run/power.json").read_text())
+    assert s["mode"] == "battery" and 25 <= s["shutdown_in"] <= 32 and not r.reasons
+    phone.usb["online"] = 1
+    r.run(100)
+    assert not r.reasons
+    phone.usb["online"] = 0
+    r.run(66)
+    assert r.reasons == ["power-loss"]
+    r.run(30)
+    assert r.reasons == ["power-loss"]      # asked once
+
+
+def test_throttle_and_overheat(phone, r):
+    r.run(5)
+    phone.cpu = 90000
+    r.run(20)
+    assert phone.max_freq() < 3000000 and not r.reasons
+    phone.cpu = 45000
+    r.run(200)
+    assert phone.max_freq() == 3000000
+    phone.cpu = 103000
+    r.run(40)
+    assert r.reasons == ["overheat"]
+
+
+def test_charger_files_missing(phone, r):
+    """An older kernel or a firmware that does not answer must not stop the daemon."""
+    (phone.root / "sys/class/power_supply/qcom-battmgr-usb/night_charging").unlink()
+    phone.usb.pop("night_charging")
+    r.run(20)
+    phone.usb["online"] = 0
+    r.run(70)
+    assert r.reasons == ["power-loss"]
+
+
+def test_release(phone, r):
+    phone.cpu = 95000
+    r.run(20)
+    r.d.release()
+    assert phone.limit() == 0 and phone.max_freq() == 3000000
+
+
+def test_off_mode_reasons(phone, tmp_path, monkeypatch):
+    conf = tmp_path / "c.conf"
+    monkeypatch.setattr("cupid.config.CONF", str(conf))
+    for reason, want in ((None, ""), ("power-loss", ""), ("user", "user"), ("overheat", "overheat"),
+                         ("battery-empty", "battery-empty")):
+        state.drop(state.VAR, state.REASON)
+        if reason:
+            state.put(state.VAR, state.REASON, {"reason": reason})
+        assert standby.wanted() == want
+    state.put(state.VAR, state.REASON, {"reason": "user"})
+    conf.write_text("[power]\nstandby_after_poweroff = no\n")
+    assert standby.wanted() == ""
+
+
+def test_off_mode_ends(phone, tmp_path):
+    cfg = Config(str(tmp_path / "none"))
+    b = {"soc": 12}
+    assert not standby.ready("battery-empty", b, cfg) and standby.ready("battery-empty", {"soc": 15}, cfg)
+    assert standby.ready("overheat", b, cfg) == (max(phone.cpu, phone.pmic) < 40000)
+    assert not standby.ready("user", {"soc": 100}, cfg)

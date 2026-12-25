@@ -1,0 +1,50 @@
+<h1>Emergency recovery</h1>
+<p class="lead">Four ways in, from the simplest to the last resort. Try them in this order.</p>
+<h2 id="one">1. The server runs but is not reachable</h2>
+<p>Press <kbd>Power</kbd>: the display shows the network and the IP addresses. If there is none, use <a href="operate.html#maintenance">maintenance mode</a>: hold both volume buttons for 3 seconds, connect the cable to a computer, <code>ssh admin@172.16.42.1</code>.</p>
+<h2 id="two">2. The server does not start: rescue system</h2>
+<p>If the disk or the system is damaged, the phone starts a small rescue system by itself. You can also ask for it:</p>
+<ol class="steps">
+<li><span class="phone">On the phone:</span> hold <kbd>Power</kbd> for 15 seconds until it restarts.</li>
+<li>As soon as the logo disappears, press and hold both volume buttons until <b>RESCUE SYSTEM</b> appears. Do not hold them before the logo; the phone has its own functions for that.</li>
+<li>Connect the cable to a computer and log in as <code>root</code>, with your SSH key or, if you allowed password login in the installer, with your user's password:
+<pre><code>ssh root@172.16.42.1</code></pre></li>
+<li>Open the disk, repair it or copy your files:
+<pre><code>cupid-mount
+ls /mnt/@home /mnt/@srv
+umount /mnt
+reboot -f</code></pre>
+From the computer, for example: <code>ssh root@172.16.42.1 'tar -C /mnt/@srv -c .' &gt; srv.tar</code></li>
+</ol>
+<p>The login data for the rescue system is stored outside the file system, so this works even when the file system is destroyed. Without a login the phone restarts after 10 minutes and tries again.</p>
+<p>It answers over the USB cable only. New keys and a changed password count there after the next normal start of the server.</p>
+<h2 id="three">3. Install again over USB</h2>
+<p>Needs neither a working system nor a working display.</p>
+<ol class="steps">
+<li><span class="phone">On the phone:</span> hold <kbd>Volume down</kbd> + <kbd>Power</kbd> for about 15 seconds until <b>FASTBOOT</b> appears.</li>
+<li>Connect the cable and follow <a href="install.html#steps">Install</a>. This erases your files; save them with the rescue system first.</li>
+</ol>
+<h2 id="four">4. The phone always returns to fastboot</h2>
+<p>If the phone shows FASTBOOT at every start although the installation succeeded, look at its boot slots:</p>
+<pre><code>fastboot getvar current-slot
+fastboot getvar slot-unbootable:a
+fastboot getvar slot-retry-count:a</code></pre>
+<ul>
+<li><b>Unbootable or no tries left:</b> <code>fastboot set_active a</code>, then <code>fastboot reboot</code>.</li>
+<li><b>“Failed to load/authenticate boot image: Device Error” for every image:</b> the partition table lists the two slots inconsistently. This happens when other software switches slots, for example <code>qbootctl -s</code>. Never use that command on this phone. The repair uses Xiaomi's own table for one storage unit from the official fastboot ROM for “cupid”. It is in this project:
+<pre><code>cd recovery
+fastboot flash partition:4 gpt_both4.bin
+fastboot set_active a
+fastboot reboot</code></pre>
+This was used successfully on this phone. Only <code>partition:4</code>: the table of unit 0 would destroy your data.</li>
+</ul>
+<h2 id="android">Back to Android</h2>
+<p>Install Xiaomi's official <b>fastboot ROM</b> for “cupid”. Check the anti-rollback number first: the ROM's must not be lower than the one <code>fastboot getvar anti</code> reports.</p>
+<div class="note stop"><p><b>Never lock the bootloader</b> while this system is installed. A locked bootloader refuses to start it, and it can only be unlocked again through Xiaomi.</p></div>
+<h2 id="never">What is never written</h2>
+<p>This project does not write to the bootloader (<code>xbl</code>, <code>abl</code>), the modem, <code>persist</code>, <code>modemst1/2</code>, <code>fsg</code> or any other firmware partition. Fastboot mode is therefore always available, whatever happens to the system. In the partition table it changes only the try counters and status flags of <code>boot_a</code> and <code>boot_b</code>.</p>
+<p>It is still wise to keep a copy of the partitions that hold the IMEI and the radio calibration. They exist only on your phone:</p>
+<pre><code>for p in persist modemst1 modemst2 fsg fsc; do
+  ssh admin@home-server.local "sudo cat /dev/disk/by-partlabel/$p" &gt; $p.img
+done</code></pre>
+<p>Keep these files private. (This needs sudo without a password, or run <code>cat</code> on the server and copy the files.)</p>

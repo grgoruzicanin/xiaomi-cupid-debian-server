@@ -1,0 +1,31 @@
+# Private device backups and local secrets
+/device-backups/
+*.img
+*.img.gz
+*.simg
+.env
+.env.local
+
+# build.sh outputs and generated guides (sources live in docs/src/)
+/out/
+/release/
+/docs/*.html
+cupid-server-*.zip
+cupid-installer.pyz
+*.deb
+
+# Python development and tests
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local editor and OS files
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db

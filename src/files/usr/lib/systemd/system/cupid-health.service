@@ -1,0 +1,11 @@
+[Unit]
+Description=Check this boot, keep or undo an update
+After=cupid-powerd.service cupid-firstboot.service ssh.socket
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -m cupid.health
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

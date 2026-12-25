@@ -1,0 +1,16 @@
+[Unit]
+Description=Remember that this shutdown was intended
+DefaultDependencies=no
+After=cupid-powerd.service cupid-panel.service
+Before=umount.target systemd-poweroff.service systemd-halt.service
+RequiresMountsFor=/var/lib/cupid
+# not for reboots; a reason from cupid-powerd (power loss, heat) stays
+ConditionPathExists=!/run/cupid/shutdown-reason
+ConditionPathExists=!/run/cupid/standby.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m cupid.standby --remember
+
+[Install]
+WantedBy=poweroff.target halt.target

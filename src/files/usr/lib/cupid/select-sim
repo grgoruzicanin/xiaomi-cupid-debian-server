@@ -1,0 +1,32 @@
+#!/bin/sh
+# The modem does not activate a SIM by itself: choose the first card with a
+# USIM application. Without a SIM the modem is left alone.
+qmi() { timeout 10 qmicli --silent -pd qrtr://0 "$@"; }
+
+i=0
+until qmi --uim-noop >/dev/null 2>&1; do
+	i=$((i + 1))
+	[ $i -lt 40 ] || { echo "the modem does not answer"; exit 0; }
+	sleep 1
+done
+i=0
+while cards=$(qmi --uim-get-card-status); ! echo "$cards" | grep -q "Card state: 'present'"; do
+	i=$((i + 1))
+	[ $i -lt 5 ] || { echo "no SIM card"; exit 0; }
+	sleep 1
+done
+# lines of interest: "Slot [1]:", "Card state: 'present'", "Application type: 'usim (2)'",
+# then "Application ID:" and the id on the following line
+set -- $(echo "$cards" | awk '
+	/^ *Slot \[/ { gsub(/[^0-9]/, ""); slot = $0; present = 0 }
+	/Card state:/ { present = /present/ }
+	/Application type:/ { usim = /usim/ }
+	want { gsub(/ /, ""); print slot, $0; exit }
+	/Application ID:/ && present && usim { want = 1 }')
+[ $# -eq 2 ] || { echo "SIM card without USIM application"; exit 0; }
+case "$cards" in
+*"Primary GW:   session doesn't exist"*) ;;
+*) qmi --uim-change-provisioning-session="activate=no,session-type=primary-gw-provisioning" >/dev/null ;;
+esac
+echo "SIM in slot $1"
+qmi --uim-change-provisioning-session="slot=$1,activate=yes,session-type=primary-gw-provisioning,aid=$2" >/dev/null

@@ -1,0 +1,153 @@
+"""cupid: status and administration of the server's phone hardware."""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+
+from . import VERSION, config, hw, seed, slots, state, status, tui, update
+
+
+def fail(msg):
+    sys.exit(f"cupid: {msg}")
+
+
+def cmd_status(a):
+    cpu = status.CpuMeter()
+    cpu.percent()
+    time.sleep(0.5)
+    s = status.collect(cpu)
+    if a.json:
+        print(json.dumps(s, indent=2))
+        return
+    width = min(60, os.get_terminal_size().columns if sys.stdout.isatty() else 60)
+    lines = [x.rstrip() for x in tui.render(s, config.Config(), width, 60)]
+    text = "\n".join(lines[:-1])
+    if not sys.stdout.isatty():
+        import re
+        text = re.sub("\033\\[[0-9;]*m", "", text)
+        text = "\n".join(x.rstrip() for x in text.split("\n"))
+    print(text.rstrip())
+    st = state.get(state.RUN, "boot.json")
+    print(f"\nSystem {st.get('root', '?')}, boot slot {st.get('slot', '?')}, image {st.get('image') or '?'}"
+          + ("  (on trial)" if st.get("trial") else ""))
+
+
+def cmd_config(a):
+    cfg = config.Config()
+    for k in config.SPEC:
+        mark = "" if cfg[k] == config.SPEC[k][0] else f"   (default {config.show(config.SPEC[k][0])})"
+        print(f"{k:<32}{config.show(cfg[k])}{mark}")
+    for p in cfg.problems:
+        print(f"problem: {p}", file=sys.stderr)
+    return 1 if cfg.problems else 0
+
+
+def cmd_set(a):
+    values = {}
+    if len(a.pairs) == 2 and "=" not in a.pairs[0]:
+        a.pairs = ["=".join(a.pairs)]
+    for p in a.pairs:
+        k, eq, v = p.partition("=")
+        if not eq:
+            fail("usage: cupid set NAME VALUE   or   cupid set NAME=VALUE NAME=VALUE ...")
+        values[k] = v
+    for k, v in config.save(values).items():
+        print(f"{k} = {config.show(v)}")
+    reload()
+
+
+def reload():
+    subprocess.run(["systemctl", "reload-or-restart", "cupid-powerd.service"], check=False)
+    subprocess.run(["systemctl", "try-restart", "cupid-panel.service"], check=False)
+
+
+def cmd_slots(a):
+    with slots.opened() as s:
+        st = s.load()
+        for slot in "ab":
+            at = s.table.attrs(slot)
+            try:
+                img = slots.bootimg.image_id(slots.bootimg.parse(s.read_image(slot))["cmdline"]) or "foreign image"
+            except slots.SlotError as e:
+                img = f"unusable ({e})"
+            print(f"boot_{slot}{' (in use)' if slot == s.cur else '':<9} {img}\n"
+                  f"    successful {at['successful']}  tries left {at['retry']}  unbootable {at['unbootable']}")
+        print(f"system {st['active']} is active, {s.running_root()} is running")
+        if st["trial"]:
+            print(f"on trial: {st['trial_image']} with {st['trial']}, {st['tries']} tries left")
+        if st["failed"]:
+            print(f"last failed update: {st['failed']}")
+
+
+def cmd_reinstall(a):
+    s = None
+    if a.settings:
+        with open(a.settings, encoding="utf-8") as f:
+            s = seed.check(json.load(f))
+    if not os.path.isfile(a.bundle):
+        fail(f"{a.bundle} not found")
+    update.install_system(a.bundle, s)
+    if a.reboot:
+        subprocess.run(["systemctl", "--no-block", "reboot"], check=True)
+    else:
+        print("start it with: sudo reboot")
+
+
+def cmd_rollback(a):
+    with slots.opened() as s:
+        root, image = s.go_back()
+    print(f"going back to {image} with system {root}\ntakes effect with: sudo reboot")
+
+
+def cmd_maintenance(a):
+    subprocess.run(["systemctl", "start" if a.state == "on" else "stop", "cupid-maintenance.service"], check=True)
+
+
+def cmd_fastboot(a):
+    print("restarting into the bootloader (fastboot)")
+    subprocess.run(["systemctl", "reboot", "--reboot-argument=bootloader"], check=True)
+
+
+def cmd_boot_image(a):
+    update.install_kernel(a.version)
+
+
+def main():
+    p = argparse.ArgumentParser(prog="cupid", description="Xiaomi 12 home server " + VERSION)
+    p.add_argument("--version", action="version", version=VERSION)
+    sub = p.add_subparsers(dest="cmd", metavar="COMMAND", required=True)
+
+    def add(name, func, text, root=True):
+        c = sub.add_parser(name, help=text, description=text)
+        c.set_defaults(func=func, root=root)
+        return c
+    add("status", cmd_status, "battery, temperatures, system and network", False) \
+        .add_argument("--json", action="store_true")
+    add("config", cmd_config, "all settings and problems with them", False)
+    add("set", cmd_set, "change settings, e.g. cupid set battery.charge_stop 80").add_argument("pairs", nargs="+")
+    add("reload", lambda a: reload(), "apply edits of /etc/cupid/cupid.conf")
+    add("slots", cmd_slots, "boot slots and updates on trial")
+    c = add("reinstall", cmd_reinstall, "install a release archive next to the running system")
+    c.add_argument("bundle")
+    c.add_argument("--settings", help="JSON file from the installer; default: keep the current settings")
+    c.add_argument("--reboot", action="store_true", help="restart into it right away")
+    add("rollback", cmd_rollback, "undo the last kernel update or reinstallation")
+    add("maintenance", cmd_maintenance, "USB network and instructions on the display") \
+        .add_argument("state", choices=("on", "off"))
+    add("fastboot", cmd_fastboot, "restart into the bootloader for a USB installation")
+    add("boot-image", cmd_boot_image, "(used by update-initramfs) install a kernel on trial").add_argument("version")
+    a = p.parse_args()
+    if a.root and os.geteuid():
+        fail(f"'{a.cmd}' needs root: sudo cupid {a.cmd} ...")
+    try:
+        return a.func(a)
+    except (slots.SlotError, slots.gpt.GptError, seed.SeedError, ValueError, OSError, KeyError) as e:
+        fail(e)
+    except subprocess.CalledProcessError as e:
+        fail(f"{' '.join(map(str, e.cmd))} failed ({e.returncode})")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

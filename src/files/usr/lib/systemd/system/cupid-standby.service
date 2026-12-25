@@ -1,0 +1,9 @@
+[Unit]
+Description=Off mode: battery care only, display off
+After=sysinit.target
+Wants=cupid-powerd.service cupid-standby-panel.service
+ConditionPathExists=/run/cupid/standby.json
+
+[Service]
+ExecStart=/usr/bin/python3 -m cupid.standby
+Restart=on-failure

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Rescue helper: opens the disk read-write under /mnt (all systems and data)
+mkdir -p /mnt
+mount -t btrfs -o subvolid=5,noatime /dev/disk/by-partlabel/userdata /mnt ||
+	mount -t btrfs -o subvolid=5,ro,rescue=all /dev/disk/by-partlabel/userdata /mnt || exit 1
+echo "Disk is open in /mnt:"
+ls /mnt
+echo "Close it with: umount /mnt"

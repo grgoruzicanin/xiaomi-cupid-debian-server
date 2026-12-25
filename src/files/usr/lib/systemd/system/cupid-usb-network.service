@@ -1,0 +1,12 @@
+[Unit]
+Description=Permanent USB network (maintenance.usb_network = always)
+After=cupid-firstboot.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecCondition=/usr/bin/python3 -c "import sys; from cupid.config import Config; sys.exit(Config()['maintenance.usb_network'] != 'always')"
+ExecStart=/usr/lib/cupid/usb-net start
+
+[Install]
+WantedBy=multi-user.target

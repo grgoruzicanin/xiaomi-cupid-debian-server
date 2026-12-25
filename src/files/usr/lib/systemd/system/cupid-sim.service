@@ -1,0 +1,14 @@
+[Unit]
+Description=Select the inserted SIM card
+After=rmtfs.service
+Before=ModemManager.service
+Wants=rmtfs.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/cupid/select-sim
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target

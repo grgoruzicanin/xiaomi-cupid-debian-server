@@ -1,0 +1,52 @@
+<h1>Tests and reports</h1>
+<p class="lead"><code>cupid-diag</code> tests the hardware and writes one text file you can give to somebody, or to a coding assistant.</p>
+<h2 id="report">Create a report</h2>
+<pre><code>sudo cupid-diag</code></pre>
+<p>It only reads. The report is saved in the current folder as <code>cupid-report-….md</code>. Copy it to your computer:</p>
+<pre><code>scp 'admin@home-server.local:cupid-report-*.md' .</code></pre>
+<p>Host name, user names, Wi-Fi name, passwords, keys, MAC and public IP addresses, serial number, IMEI and SIM numbers are replaced by placeholders. Read through the file before you publish it anyway.</p>
+<p>With a load test of two minutes, to see temperatures and throttling:</p>
+<pre><code>sudo cupid-diag --stress 120</code></pre>
+<h2 id="watch">Record a test</h2>
+<p>For everything you have to do by hand, start the recorder first. It notes button presses, power, USB devices, network changes and kernel messages with the time.</p>
+<pre><code>sudo cupid-diag watch</code></pre>
+<p>Do the test, end with <kbd>Ctrl</kbd>+<kbd>C</kbd>, and copy the file <code>cupid-test-….md</code>.</p>
+<h2 id="physical">Tests that need your hands</h2>
+<p>Log in over Wi-Fi for these, not over the cable. The battery should be above 40 %.</p>
+<h3>Buttons and display</h3>
+<ol>
+<li>Press <kbd>Power</kbd>: display on; again: off. Wait 60 seconds with the display on: it turns off.</li>
+<li>With the display on, press <kbd>Volume up</kbd> and <kbd>Volume down</kbd>: brightness changes.</li>
+<li>Hold both volume buttons for 3 seconds: instructions appear. Connect a computer and log in at <code>172.16.42.1</code>. Hold both again: back to the status screen.</li>
+</ol>
+<h3>Power failure</h3>
+<ol>
+<li>Pull the cable. The display counts down. Connect it after 20 seconds: the countdown ends and the server keeps running.</li>
+<li>Pull it again and leave it. After 60 seconds the phone shuts down.</li>
+<li>Connect the cable: the phone starts by itself. Log in, then check <code>journalctl -b -1 -u cupid-powerd -n 20</code>.</li>
+<li>Pull the cable, and connect it again while “SHUTTING DOWN” is visible: the phone restarts.</li>
+</ol>
+<h3>Off means off</h3>
+<ol>
+<li>With the cable connected, hold <kbd>Power</kbd> for 3 seconds. After the restart into off mode the display shows “SERVER IS OFF” and then goes dark. <code>ping</code> gets no answer.</li>
+<li>Pull the cable, wait a minute, connect it: the server still stays off.</li>
+<li>Press <kbd>Power</kbd> briefly: it starts.</li>
+</ol>
+<h3>Dock</h3>
+<ol>
+<li>Start <code>sudo cupid-diag watch</code>.</li>
+<li>Connect the dock <b>with its power supply plugged in</b>. Wait 20 seconds. Plug in, one after the other: network cable, USB stick, SD card, keyboard.</li>
+<li>End the recording. <code>lsusb</code>, <code>nmcli device</code> and <code>lsblk</code> show what works.</li>
+</ol>
+<h3>SIM card</h3>
+<ol>
+<li>Shut down, insert the SIM card, start.</li>
+<li><code>mmcli -m any</code> shows the operator and signal.</li>
+<li>If mobile data was not set up in the installer: <code>sudo nmcli connection add type gsm con-name cellular apn YOUR-APN</code>.</li>
+<li>Turn Wi-Fi off for a minute, from a login over the cable: <code>nmcli radio wifi off; ping -c 5 ubuntu.com; nmcli radio wifi on</code>.</li>
+</ol>
+<h2 id="logs">Look for yourself</h2>
+<pre><code>journalctl -b -u 'cupid-*'          # our services since the start
+journalctl -b -1 -u 'cupid-*'       # and before the last restart
+journalctl -b -p warning            # everything unusual
+systemctl --failed</code></pre>

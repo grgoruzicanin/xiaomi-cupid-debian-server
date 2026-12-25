@@ -1,0 +1,10 @@
+#!/bin/sh
+# The modem asks tqftpserv for files that live in the phone's persist
+# partition. They are copied; the partition itself is never written.
+set -eu
+m=/run/cupid/persist
+mkdir -p $m /var/lib/tqftpserv
+mount -t ext4 -o ro,noload,noexec,nosuid,nodev /dev/disk/by-partlabel/persist $m
+trap 'umount $m; rmdir $m' EXIT
+[ ! -d $m/rfs/msm/mpss ] || cp -r $m/rfs/msm/mpss/. /var/lib/tqftpserv/
+touch /var/lib/tqftpserv/readwrite_ready

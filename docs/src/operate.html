@@ -1,0 +1,66 @@
+<h1>Everyday use</h1>
+<p class="lead">It is a normal Ubuntu server. This page covers what is special about the phone.</p>
+<h2 id="buttons">Buttons</h2>
+<div class="table"><table>
+<tr><th>Button</th><th>Server running</th><th>Server off</th></tr>
+<tr><td><kbd>Power</kbd>, short</td><td>Display on or off</td><td>With the cable connected: starts the server</td></tr>
+<tr><td><kbd>Power</kbd>, hold 3 s</td><td>Safe shutdown</td><td>Without the cable: starts the server (about 3 s)</td></tr>
+<tr><td><kbd>Volume up</kbd> / <kbd>down</kbd></td><td>Brightness. The first press only turns the display on.</td><td></td></tr>
+<tr><td>Both volume buttons, hold 3 s</td><td>Maintenance mode on or off</td><td></td></tr>
+<tr><td><kbd>Power</kbd>, hold 15 s</td><td colspan="2">Forced restart by the hardware. Only if nothing else works.</td></tr>
+<tr><td><kbd>Volume down</kbd> + <kbd>Power</kbd>, hold</td><td colspan="2">Fastboot mode, for installation over USB. Press <kbd>Volume down</kbd> first and keep holding both for about 15 seconds, until <b>FASTBOOT</b> appears. This is part of the phone and cannot be changed; the server ignores the combination.</td></tr>
+</table></div>
+<h2 id="display">Display</h2>
+<p>The screen shows battery, charging state, temperatures, load, storage, network addresses and uptime. It turns off after 60 seconds. It is for reading only; nobody can log in or type there.</p>
+<h2 id="cupid">The <code>cupid</code> command</h2>
+<div class="table"><table>
+<tr><td><code>cupid status</code></td><td>The status screen in your terminal; <code>--json</code> for scripts</td></tr>
+<tr><td><code>cupid config</code></td><td>All settings; reports lines that are not valid</td></tr>
+<tr><td><code>sudo cupid set NAME VALUE</code></td><td>Change a setting. It is checked and takes effect immediately.</td></tr>
+<tr><td><code>sudo cupid slots</code></td><td>Which system runs, whether an update is on trial</td></tr>
+<tr><td><code>sudo cupid rollback</code></td><td>Undo the last kernel update or reinstallation</td></tr>
+<tr><td><code>sudo cupid reinstall FILE</code></td><td>Install a release archive, see <a href="reinstall.html">Reinstall and update</a></td></tr>
+<tr><td><code>sudo cupid maintenance on</code></td><td>Maintenance mode without the buttons</td></tr>
+<tr><td><code>sudo cupid fastboot</code></td><td>Restart into fastboot mode</td></tr>
+<tr><td><code>sudo cupid-diag</code></td><td>Hardware test and report, see <a href="diagnostics.html">Tests and reports</a></td></tr>
+</table></div>
+<h2 id="settings">All settings</h2>
+<p>The file is <code>/etc/cupid/cupid.conf</code>; <code>cupid set</code> writes changes to <code>cupid.conf.d/90-local.conf</code>. After editing by hand run <code>sudo cupid reload</code>. A value outside its range is ignored, so a typing error never turns a protection off.</p>
+<pre><code>sudo cupid set battery.charge_stop 65
+sudo cupid set battery.charge_start=40 battery.charge_stop=60</code></pre>
+{{settings}}
+<h2 id="maintenance">Maintenance mode</h2>
+<p>A way in when the network does not work. Hold both volume buttons for 3 seconds, or do nothing: it also starts by itself when the phone has had no network for 5 minutes after a start. The server keeps running.</p>
+<ol>
+<li><span class="phone">On the phone:</span> hold <kbd>Volume up</kbd> and <kbd>Volume down</kbd> for 3 seconds. The display shows instructions.</li>
+<li>Connect the phone to a computer with a USB data cable. The computer gets a new network connection; its own internet access is not changed.</li>
+<li>Log in: <code>ssh admin@172.16.42.1</code></li>
+</ol>
+<p>It ends after an hour, or with both volume buttons again. A session over the cable is not interrupted. To have the USB network always: <code>sudo cupid set maintenance.usb_network always</code>.</p>
+<h2 id="network">Network</h2>
+<p>NetworkManager handles all connections. The order is Ethernet, Wi-Fi, SIM card; if one fails the next one takes over.</p>
+<pre><code>nmcli device                                   # overview
+sudo nmcli device wifi connect "Name" password "Password"
+nmtui                                          # menus
+mmcli -m any                                   # modem and signal</code></pre>
+<h3>Wi-Fi</h3>
+<p>The server copies the Wi-Fi firmware and the factory MAC address from the phone's own partitions at every start. With Ubuntu's general firmware 5 GHz hardly works on this phone; it is used only if the phone's own does not start. If the connection is lost, the server keeps trying for as long as it takes. Only <code>nmcli device disconnect</code> stops that.</p>
+<h2 id="dock">Docks and external drives</h2>
+<p>Ethernet adapters connect automatically. Drives are not mounted automatically, as on every Ubuntu server:</p>
+<pre><code>lsblk -f
+sudo mkdir /mnt/disk
+echo 'UUID=…  /mnt/disk  auto  nofail,noatime  0 0' | sudo tee -a /etc/fstab
+sudo mount /mnt/disk</code></pre>
+<p>Always use <code>nofail</code>, otherwise a missing drive stops the start. See <a href="limits.html#usb">the limits of the USB port</a>.</p>
+<h2 id="docker">Docker</h2>
+<p>Follow <a href="https://docs.docker.com/engine/install/ubuntu/">Docker's instructions for Ubuntu</a>. Do this before the first container, so that containers survive a reinstallation:</p>
+<pre><code>sudo mkdir -p /srv/docker /etc/docker
+echo '{ "data-root": "/srv/docker", "features": { "containerd-snapshotter": false } }' | sudo tee /etc/docker/daemon.json
+sudo systemctl restart docker</code></pre>
+<h2 id="video">Hardware video</h2>
+<p>The video unit appears as a V4L2 device and sleeps until it is used. With the ffmpeg package of Ubuntu:</p>
+<pre><code>ffmpeg -c:v h264_v4l2m2m -i in.mp4 -c:v h264_v4l2m2m -b:v 4M out.mp4</code></pre>
+<p>Decodes H.264, HEVC and VP9, encodes H.264 and HEVC; a 1080p film is converted at about 200 pictures per second.</p>
+<p>Your user must be in the group <code>video</code>. Add it with <code>sudo adduser $USER video</code> and log in again. For containers add <code>--device /dev/video0 --device /dev/video1</code>.</p>
+<h2 id="data">Where data belongs</h2>
+<p><code>/home</code> and <code>/srv</code> survive updates and reinstallation over SSH. Everything else belongs to the system and is replaced.</p>

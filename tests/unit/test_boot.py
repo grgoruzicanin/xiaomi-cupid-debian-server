@@ -1,0 +1,169 @@
+"""Partition table and boot image code.
+
+The table is generated to look like the phone's boot LUN. If CUPID_GPT_DUMP
+(first and last seven blocks of the real one) or CUPID_BOOT_IMG are set, the same
+code also runs against data from a real phone.
+"""
+import gzip
+import os
+import struct
+import uuid
+import zlib
+
+import pytest
+from cupid import bootimg, gpt
+
+REAL = {"boot": "20117f86-e985-4357-b9ee-374bc1d8487d", "abl": "bd6928a1-4ce0-a038-4f3a-1495e3eddffb"}
+BLOCKS = 64
+
+
+def entry(name, typ, first, last, attr):
+    return typ + uuid.uuid5(uuid.NAMESPACE_DNS, name).bytes_le + struct.pack("<QQQ", first, last, attr) \
+        + name.encode("utf-16le").ljust(72, b"\0")
+
+
+def make(path, a=0x4F, b=0x02):
+    ents = []
+    for i, n in enumerate(("abl_a", "tz_a", "boot_a", *(f"pad{k}" for k in range(35)), "abl_b", "tz_b", "boot_b")):
+        t = uuid.UUID(REAL.get(n[:-2], REAL["abl"])).bytes_le if not n.endswith("_b") else gpt.PLACEHOLDER
+        at = {"boot_a": a << 48, "boot_b": b << 48, "abl_a": 0x104F << 48}.get(n, 0)
+        ents.append(entry(n, t, 10 + i, 10 + i, at))
+    e = b"".join(ents).ljust(96 * 128, b"\0")
+    disk = bytearray(os.urandom(BLOCKS * 4096))
+
+    def head(my, alt, ent):
+        h = bytearray(gpt.HEADER.pack(b"EFI PART", 0x10000, 92, 0, 0, my, alt, 6, BLOCKS - 7, b"u" * 16, ent, 96, 128,
+                                      zlib.crc32(e)))
+        struct.pack_into("<I", h, 16, zlib.crc32(h))
+        return bytes(h).ljust(4096, b"\0")
+    disk[4096:8192] = head(1, BLOCKS - 1, 2)
+    disk[8192:8192 + len(e)] = e
+    disk[(BLOCKS - 7) * 4096:(BLOCKS - 7) * 4096 + len(e)] = e
+    disk[(BLOCKS - 1) * 4096:] = head(BLOCKS - 1, 1, BLOCKS - 7)
+    path.write_bytes(disk)
+    return str(path)
+
+
+@pytest.fixture
+def disk(tmp_path):
+    return make(tmp_path / "disk")
+
+
+def test_read(disk):
+    t = gpt.Table(disk)
+    assert t.active() == "a"
+    assert t.attrs("a") == {"priority": 3, "active": 1, "retry": 1, "successful": 1, "unbootable": 0, "real_type": True}
+    assert t.attrs("b")["priority"] == 2 and not t.attrs("b")["real_type"]
+
+
+def diff_bits(old, new):
+    return [(i, old[i] ^ new[i]) for i in range(len(old)) if old[i] != new[i]]
+
+
+def test_update_changes_only_attributes_and_checksums(disk):
+    before = open(disk, "rb").read()
+    assert gpt.Table(disk).update({"a": {"successful": 0, "retry": 3}, "b": {"successful": 1, "priority": 2}})
+    after = open(disk, "rb").read()
+    t = gpt.Table(disk)         # validates all checksums again
+    assert t.attrs("a")["retry"] == 3 and not t.attrs("a")["successful"] and t.attrs("a")["active"]
+    assert t.attrs("b")["successful"] == 1 and t.active() == "a"
+    allowed = set()
+    for ent, head in ((2, 1), (BLOCKS - 7, BLOCKS - 1)):
+        allowed |= {ent * 4096 + t.find("boot_" + s) + 54 for s in "ab"}
+        allowed |= set(range(head * 4096 + 16, head * 4096 + 20)) | set(range(head * 4096 + 88, head * 4096 + 92))
+    assert {i for i, _ in diff_bits(before, after)} <= allowed
+    assert not gpt.Table(disk).update({"a": {"retry": 3}})      # nothing to do
+
+
+def test_forbidden_changes(disk):
+    before = open(disk, "rb").read()
+    for bad in ({"a": {"active": 0}}, {"a": {"real_type": 0}}, {"b": {"retry": 8}}):
+        with pytest.raises(gpt.GptError):
+            gpt.Table(disk).update(bad)
+    assert open(disk, "rb").read() == before
+
+
+def test_damaged_or_inconsistent_tables_are_refused(disk, tmp_path):
+    good = open(disk, "rb").read()
+    for off in (4096 + 40, 8192 + 10, (BLOCKS - 7) * 4096 + 3, (BLOCKS - 1) * 4096 + 72):
+        d = bytearray(good)
+        d[off] ^= 1
+        (tmp_path / "bad").write_bytes(d)
+        with pytest.raises(gpt.GptError):
+            gpt.Table(str(tmp_path / "bad"))
+    # both or no slot active: what a broken slot switch leaves behind
+    for a, b in ((0x4F, 0x4F), (0x02, 0x02), (0x02, 0x4F)):
+        t = gpt.Table(make(tmp_path / "odd", a, b))
+        with pytest.raises(gpt.GptError):
+            t.update({"a": {"retry": 1}})
+
+
+def test_power_cut_at_any_write_leaves_a_valid_copy(disk, monkeypatch):
+    good, real = open(disk, "rb").read(), os.write
+    for cut in range(4):
+        with open(disk, "wb") as f:
+            f.write(good)
+        n = [0]
+
+        def write(fd, data):
+            if n[0] == cut:
+                raise KeyboardInterrupt
+            n[0] += 1
+            return real(fd, data)
+        monkeypatch.setattr(os, "write", write)
+        with pytest.raises(KeyboardInterrupt):
+            gpt.Table(disk).update({"a": {"retry": 5}})
+        monkeypatch.setattr(os, "write", real)
+        ok = 0
+        t = gpt.Table.__new__(gpt.Table)
+        with open(disk, "rb") as f:
+            for lba in (1, BLOCKS - 1):
+                try:
+                    t._load(f, lba)
+                    ok += 1
+                except gpt.GptError:
+                    pass
+        assert ok >= 1, cut
+
+
+@pytest.mark.skipif("CUPID_GPT_DUMP" not in os.environ, reason="no dump of a real phone")
+def test_real_table(tmp_path):
+    d = open(os.environ["CUPID_GPT_DUMP"], "rb").read()
+    blocks = struct.unpack_from("<Q", d, 4096 + 32)[0] + 1
+    p = tmp_path / "sde"
+    with open(p, "wb") as f:
+        f.write(d[:7 * 4096])
+        f.seek((blocks - 7) * 4096)
+        f.write(d[7 * 4096:])
+    t = gpt.Table(str(p))
+    assert t.active() == "a"
+    assert t.update({"a": {"retry": 3, "successful": 0}, "b": {"successful": 1, "unbootable": 0}})
+    assert gpt.Table(str(p)).attrs("a")["retry"] == 3
+    assert t.names()["boot_a"] * 4096 == 192 << 20
+
+
+DTB = b"\xd0\x0d\xfe\xed" + b"dtb" * 100
+
+
+def test_boot_image():
+    k = gzip.compress(b"kernel" * 1000)
+    cmd = "cupid.image=7.3.11-1-abc " + "x" * 600
+    p = bootimg.parse(bootimg.build(k, b"ramdisk", DTB, cmd))
+    assert p["ok"] and p["kernel"] == k + DTB and p["ramdisk"] == b"ramdisk" and p["dtb"] == DTB
+    assert p["cmdline"] == cmd and bootimg.image_id(cmd) == "7.3.11-1-abc"
+    img = bytearray(bootimg.build(k, b"ramdisk", DTB, cmd))
+    img[4096 + 20] ^= 1
+    assert not bootimg.parse(bytes(img))["ok"]
+    for bad in ((b"raw", b"", DTB, ""), (k, b"", b"x", ""), (k, b"", DTB, "x" * 1600)):
+        with pytest.raises(ValueError):
+            bootimg.build(*bad)
+
+
+@pytest.mark.skipif("CUPID_BOOT_IMG" not in os.environ, reason="no boot image from a real phone")
+def test_rebuilds_a_working_image():
+    d = open(os.environ["CUPID_BOOT_IMG"], "rb").read()
+    p = bootimg.parse(d)
+    assert p["ok"] and p["kernel"].endswith(p["dtb"])
+    again = bytearray(bootimg.build(p["kernel"][:-len(p["dtb"])], p["ramdisk"], p["dtb"], p["cmdline"]))
+    again[48:64] = d[48:64]     # product name
+    assert bytes(again) == d[:p["size"]]
