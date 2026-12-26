@@ -31,6 +31,7 @@ an automated test (`tests/`). Everything else is listed under "Not tested".
 | Maintenance mode by itself after 5 minutes without network | Phone |
 | Rescue system with SSH login over USB | Phone: with a key and with the password; disk opened, files read |
 | Wi-Fi | Phone: 5 GHz, about 630 Mbit/s |
+| USB-C dock and Ethernet | Phone: mounted drives while charging through a Dell WD19TB. A standalone ASIX AX88179 adapter connected by DHCP and took priority over Wi-Fi, which took over when unplugged. |
 | Bluetooth | Phone: BLE data transfer, tethering after a restart without re-pairing, stereo playback and reception plus headset microphone with PulseAudio |
 | Hardware video | Phone: H.264 decoding identical to software, H.264 and HEVC encoding, four 1080p jobs in parallel |
 | Docker | Phone: containers with limits, port forwarding, access from the network; removed again |
@@ -41,7 +42,6 @@ an automated test (`tests/`). Everything else is listed under "Not tested".
 
 | Function | How to test |
 |---|---|
-| USB-C dock: Ethernet, drives, SD card, power through the dock | `docs/diagnostics.html`, "Dock" |
 | Mobile data (the modem runs; no SIM card was available) | `docs/diagnostics.html`, "SIM card" |
 | Emergency shutdown at 10 % battery on the phone (Test only) | needs an almost empty battery |
 | Power returning during the shutdown (Test only) | `docs/diagnostics.html`, "Power failure" |
