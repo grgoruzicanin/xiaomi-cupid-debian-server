@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the kernel packages for the Xiaomi 12.
+# Build the phone's kernel packages.
 #
 #   kernel/build.sh [WORKDIR]      (default: ./build)
 #
@@ -17,7 +17,7 @@ mkdir -p "$WORK/dl" "$WORK/debs"
 export ARCH=arm64
 [ "$(uname -m)" = aarch64 ] || export CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
 # Fixed identity and time: the same inputs give the same kernel
-export KBUILD_BUILD_USER=cupid KBUILD_BUILD_HOST=cupid-server
+export KBUILD_BUILD_USER=phonectl KBUILD_BUILD_HOST=phonectl-server
 SOURCE_DATE_EPOCH=$(date -u -d "${UBUNTU_SNAPSHOT:0:8}" +%s)
 export SOURCE_DATE_EPOCH
 KBUILD_BUILD_TIMESTAMP=$(date -u -d "@$SOURCE_DATE_EPOCH")
@@ -29,7 +29,7 @@ echo "$KERNEL_SHA256  $tar" | sha256sum -c --quiet
 
 # The tree is rebuilt from scratch when the version or a patch changed
 stamp=$( (cat kernel/patches/*.patch; grep '^KERNEL_[VS]' versions.env) | sha256sum | cut -d' ' -f1)
-if [ "$(cat "$SRC/.cupid-stamp" 2>/dev/null)" != "$stamp" ]; then
+if [ "$(cat "$SRC/.phonectl-stamp" 2>/dev/null)" != "$stamp" ]; then
 	echo "==> unpacking and patching linux-$KERNEL_VERSION"
 	rm -rf -- "${WORK:?}/linux-${KERNEL_VERSION:?}"
 	tar -C "$WORK" -xf "$tar"
@@ -37,19 +37,21 @@ if [ "$(cat "$SRC/.cupid-stamp" 2>/dev/null)" != "$stamp" ]; then
 		echo "    $(basename "$p")"
 		patch -d "$SRC" -p1 -s -N --no-backup-if-mismatch < "$p"
 	done
-	# The only devicetree this kernel package needs
-	echo 'dtb-$(CONFIG_ARCH_QCOM) := sm8450-xiaomi-cupid.dtb' > "$SRC/arch/arm64/boot/dts/qcom/Makefile"
-	echo "$stamp" > "$SRC/.cupid-stamp"
+	echo "$stamp" > "$SRC/.phonectl-stamp"
 fi
-cmp -s kernel/dts/sm8450-xiaomi-cupid.dts "$SRC/arch/arm64/boot/dts/qcom/sm8450-xiaomi-cupid.dts" ||
-	cp kernel/dts/sm8450-xiaomi-cupid.dts "$SRC/arch/arm64/boot/dts/qcom/"
+# Build only the device tree that phonectl will put in the boot image.
+dtb=$(PYTHONPATH=$TOP/src python3 -c 'from phonectl.device import DTB; print(DTB)')
+dts=${dtb%.dtb}.dts
+trees=$SRC/arch/arm64/boot/dts
+printf 'dtb-y := %s\n' "${dtb##*/}" >"$trees/${dtb%/*}/Makefile"
+cmp -s "kernel/dts/${dts##*/}" "$trees/$dts" || cp "kernel/dts/${dts##*/}" "$trees/$dts"
 
 cd "$SRC"
 echo "==> configuration"
-./scripts/kconfig/merge_config.sh -m "$TOP/kernel/config/base.config" "$TOP/kernel/config/cupid-server.config" > "$WORK/merge.log"
+./scripts/kconfig/merge_config.sh -m "$TOP/kernel/config/base.config" "$TOP/kernel/config/phonectl-server.config" > "$WORK/merge.log"
 # The revision is part of the name: two revisions can be installed side by side,
 # and going back finds its own modules
-./scripts/config --set-str LOCALVERSION "-$KERNEL_PKGREV-cupid-server"
+./scripts/config --set-str LOCALVERSION "-$KERNEL_PKGREV-phonectl-server"
 make -s olddefconfig
 # Every option the fragment asks for must have survived Kconfig
 bad=0
@@ -59,7 +61,7 @@ while IFS= read -r want; do
 	CONFIG_*) grep -qxF "$want" .config || { echo "not honoured: $want (have: $(grep -E "^(# )?${want%%=*}[ =]" .config || echo nothing))"; bad=1; } ;;
 	"# CONFIG_"*" is not set") opt=${want#\# }; opt=${opt%% *}; grep -q "^$opt=" .config && { echo "still enabled: $opt"; bad=1; } ;;
 	esac
-done < "$TOP/kernel/config/cupid-server.config"
+done < "$TOP/kernel/config/phonectl-server.config"
 [ $bad = 0 ] || { [ "${CONFIG_LENIENT:-0}" = 1 ] || exit 1; }
 
 [ "${CONFIG_ONLY:-0}" = 0 ] || exit 0

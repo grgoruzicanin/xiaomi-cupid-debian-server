@@ -7,8 +7,8 @@ top=$(cd "$(dirname "$0")/.." && pwd)
 . "$top/versions.env"
 
 cp "$top/rootfs/fstab" "$root/etc/fstab"
-echo cupid >"$root/etc/hostname"
-printf '127.0.0.1 localhost\n127.0.1.1 cupid\n' >"$root/etc/hosts"
+echo home-server >"$root/etc/hostname"
+printf '127.0.0.1 localhost\n127.0.1.1 home-server\n' >"$root/etc/hosts"
 echo "LANG=C.UTF-8" >"$root/etc/default/locale"
 ln -sf ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
 cat >"$root/etc/apt/sources.list.d/ubuntu.sources" <<EOF
@@ -37,7 +37,7 @@ chroot "$root" depmod "$krel"
 chroot "$root" update-initramfs -c -k "$krel"
 
 # The whole start sequence: systemd resolves a loop by leaving out a service
-loops=$(chroot "$root" systemd-analyze verify --man=no multi-user.target cupid-standby.target 2>&1 | grep -i "ordering cycle" || true)
+loops=$(chroot "$root" systemd-analyze verify --man=no multi-user.target phonectl-standby.target 2>&1 | grep -i "ordering cycle" || true)
 [ -z "$loops" ] || { echo "$loops" >&2; exit 1; }
 
 # nothing that has to be unique, nothing from the build machine
@@ -46,4 +46,5 @@ rm -f "$root"/etc/ssh/ssh_host_* "$root/var/lib/dbus/machine-id" "$root/var/lib/
 : >"$root/etc/machine-id"
 rm -f "$root"/var/cache/apt/*.bin "$root"/var/log/*.log "$root"/var/log/apt/* "$root"/var/cache/ldconfig/aux-cache
 find "$root/var/cache/apt/archives" "$root/var/lib/apt/lists" -type f -delete
-echo "Xiaomi 12 Home Server $(sed -n 's/^VERSION = "\(.*\)"/\1/p' "$top/src/cupid/__init__.py")" >"$root/etc/cupid/release"
+PYTHONPATH=$top/src python3 -c 'from phonectl import VERSION, device; print(device.MODEL, "Home Server", VERSION)' \
+	>"$root/etc/phonectl/release"

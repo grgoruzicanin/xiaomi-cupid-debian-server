@@ -1,8 +1,8 @@
 import random
 
 import pytest
-from cupid.config import Config
-from cupid.power import (BATTERY, CHARGE, FIRMWARE, HOLD, UNKNOWN, ChargeControl, PowerGuard, ThermalGuard,
+from phonectl.config import Config
+from phonectl.power import (BATTERY, CHARGE, FIRMWARE, HOLD, UNKNOWN, ChargeControl, PowerGuard, ThermalGuard,
                          cool_enough)
 from simphone import Phone, simulate
 

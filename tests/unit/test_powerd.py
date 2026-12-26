@@ -2,8 +2,8 @@
 import json
 
 import pytest
-from cupid import hw, power, powerd, standby, state
-from cupid.config import Config
+from phonectl import hw, power, powerd, standby, state
+from phonectl.config import Config
 
 
 class Tree:
@@ -140,7 +140,7 @@ def test_release(phone, r):
 
 def test_off_mode_reasons(phone, tmp_path, monkeypatch):
     conf = tmp_path / "c.conf"
-    monkeypatch.setattr("cupid.config.CONF", str(conf))
+    monkeypatch.setattr("phonectl.config.CONF", str(conf))
     for reason, want in ((None, ""), ("power-loss", ""), ("user", "user"), ("overheat", "overheat"),
                          ("battery-empty", "battery-empty")):
         state.drop(state.VAR, state.REASON)

@@ -14,7 +14,7 @@ import urllib.request
 import zipfile
 from contextlib import contextmanager
 
-from cupid import bootimg, seed
+from phonectl import bootimg, device, seed
 
 PHONE = "172.16.42.1"
 
@@ -44,7 +44,9 @@ class Bundle:
             raise InstallError(f"{path} is not a release archive: {e}") from None
         if self.manifest.get("format") != 1:
             raise InstallError("this release needs a newer installer")
-        self.version, self.requires = self.manifest["version"], self.manifest["requires"]
+        if self.manifest.get("device") != device.PRODUCT:
+            raise InstallError(f"This release is not for the {device.MODEL} ({device.PRODUCT}).")
+        self.version, self.requires = self.manifest["version"], self.manifest.get("requires")
 
     def extract(self, name, dest, progress=None):
         """Copies a file out of the archive; raises if its checksum is wrong."""
@@ -68,7 +70,7 @@ def find_bundle(folder=None):
     hits = []
     for d in dict.fromkeys((here, os.path.join(here, "release"), os.getcwd(), os.path.join(os.getcwd(), "release"))):
         if os.path.isdir(d):
-            hits += [os.path.join(d, f) for f in os.listdir(d) if re.fullmatch(r"cupid-server-[\w.+-]+\.zip", f)]
+            hits += [os.path.join(d, f) for f in os.listdir(d) if re.fullmatch(r"phonectl-server-[\w.+-]+\.zip", f)]
     return max(hits, key=lambda p: [int(x) for x in re.findall(r"\d+", os.path.basename(p))], default=None)
 
 
@@ -137,26 +139,28 @@ class Fastboot:
 
 
 def check_device(fb, requires):
-    """Refuses everything that is not an unlocked Xiaomi 12 with the expected
+    """Refuses everything that is not the unlocked target phone with the expected
     partitions. Returns a list of (name, value) for display."""
+    if requires != device.REQUIRES:
+        raise InstallError("The release and installer disagree on device requirements. Use the matching installer.")
     facts = []
     product = fb.var("product")
     facts.append(("Device", product))
-    if product not in requires["product"]:
-        raise InstallError(f"This is '{product}', not a Xiaomi 12 (cupid). Nothing was changed.")
+    if product != device.PRODUCT or product not in requires["product"]:
+        raise InstallError(f"This is '{product}', not a {device.MODEL} ({device.PRODUCT}). Nothing was changed.")
     if fb.var("is-userspace") == "yes":
         raise InstallError("The phone is in fastbootd. Choose 'Reboot to bootloader' on its screen.")
     unlocked = fb.var("unlocked")
     facts.append(("Bootloader", "unlocked" if unlocked == "yes" else f"locked ({unlocked})"))
     if unlocked != "yes":
-        raise InstallError("The bootloader is locked. Unlock it with Xiaomi's official tool first.")
+        raise InstallError("The bootloader is locked. Follow the manufacturer's unlocking instructions first.")
     slot = (fb.var("current-slot") or "").strip("_")
     facts.append(("Boot slot", slot))
     if slot not in ("a", "b") or fb.var("slot-count") != "2":
         raise InstallError("The phone does not report the expected A/B layout.")
     for name, want in requires["partitions"].items():
         got = size_of(fb, name)
-        if got != want:
+        if not got or got != want:
             raise InstallError(f"Partition {name} has {got} bytes instead of {want}. This partition layout is not "
                                "supported. Nothing was changed.")
     data = size_of(fb, "userdata")
@@ -216,7 +220,7 @@ def validate_hardware(fb, bundle, tmp, log):
 
     def fetch():
         t = http("/report.txt")
-        return t if t.startswith("CUPID-VALIDATION") and "\nEND" in t else None
+        return t if t.startswith("PHONECTL-VALIDATION") and "\nEND" in t else None
     report = wait_for("the hardware report. The test system did not start or the USB network did not come up. "
                       "Hold Volume down and Power until FASTBOOT shows to go back", fetch, 90, log)
     rescue_to_fastboot()
@@ -248,6 +252,10 @@ def install_usb(fb, bundle, settings, tmp, log, progress=lambda x: None):
     # The system first: without it the new boot image has nothing to start
     steps += [("userdata", files["userdata.simg"]), ("boot_" + ("b" if slot == "a" else "a"), files["boot.img"]),
               ("boot_" + slot, files["boot.img"])]
+    # userdata has a minimum size; every other target must have passed an exact size check.
+    checked = set(bundle.requires["partitions"]) | {"userdata"}
+    if {part for part, _ in steps} != checked or len(steps) != len(checked):
+        raise InstallError("The flash steps do not match the checked partition layout. Nothing was changed.")
     for i, (part, path) in enumerate(steps):
         log(f"writing {part}")
         progress(0.2 + 0.75 * (i / len(steps)))
@@ -265,8 +273,8 @@ def install_usb(fb, bundle, settings, tmp, log, progress=lambda x: None):
 ASKPASS = r"""import getpass, os, sys
 prompt = " ".join(sys.argv[1:])
 if "password" in prompt.lower():
-    sys.stdout.buffer.write(os.environ["CUPID_PASSWORD"].encode() + b"\n")
-elif os.environ.get("CUPID_TERMINAL"):
+    sys.stdout.buffer.write(os.environ["PHONECTL_PASSWORD"].encode() + b"\n")
+elif os.environ.get("PHONECTL_TERMINAL"):
     print(getpass.getpass(prompt))
 else:
     sys.exit(1)
@@ -289,8 +297,8 @@ def ssh_login(password, terminal=False):
                     else f"#!/bin/sh\nexec '{sys.executable}' '{script}' \"$@\"\n")
         os.chmod(ask, 0o700)
         yield {**os.environ, "SSH_ASKPASS": ask.replace("\\", "/"), "SSH_ASKPASS_REQUIRE": "force",
-               "DISPLAY": os.environ.get("DISPLAY") or "none", "CUPID_PASSWORD": password,
-               **({"CUPID_TERMINAL": "1"} if terminal else {})}
+               "DISPLAY": os.environ.get("DISPLAY") or "none", "PHONECTL_PASSWORD": password,
+               **({"PHONECTL_TERMINAL": "1"} if terminal else {})}
 
 
 def ssh_command(host, user, password=False):
@@ -325,16 +333,16 @@ def _reinstall_ssh(host, user, password, bundle, settings, log, progress, env):
             raise InstallError(f"{host}: {text.splitlines()[-1] if text else 'connection failed'}")
         return text
     log(f"connecting to {user}@{host}")
-    if "xiaomi,cupid" not in remote("tr '\\0' ' ' </proc/device-tree/compatible"):
-        raise InstallError("This computer is not a Xiaomi 12.")
-    if not re.search(r"^cupid ?\d|^\d", remote("cupid --version")):
+    if device.COMPATIBLE not in remote("tr '\\0' '\\n' </proc/device-tree/compatible").splitlines():
+        raise InstallError(f"This computer is not a {device.MODEL}.")
+    if not re.search(r"^phonectl ?\d|^\d", remote("phonectl --version")):
         raise InstallError("The phone does not run this server system. Install it over USB.")
     pw = (password or "").encode() + b"\n"
     remote("sudo -k; sudo -S -p '' true", pw)
     size = os.path.getsize(bundle.path)
     h = hashlib.sha256()
     log(f"uploading {size >> 20} MiB")
-    p = subprocess.Popen([*ssh, "umask 077; mkdir -p .cache/cupid && cat > .cache/cupid/release.zip"],
+    p = subprocess.Popen([*ssh, "umask 077; mkdir -p .cache/phonectl && cat > .cache/phonectl/release.zip"],
                          stdin=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
     done = 0
     try:
@@ -349,17 +357,17 @@ def _reinstall_ssh(host, user, password, bundle, settings, log, progress, env):
         pass
     if p.wait():
         raise InstallError("upload failed: " + p.stderr.read().decode("utf-8", "replace").strip())
-    if remote("sha256sum < .cache/cupid/release.zip").split()[0] != h.hexdigest():
+    if remote("sha256sum < .cache/phonectl/release.zip").split()[0] != h.hexdigest():
         raise InstallError("the upload arrived damaged")
     opt = ""
     if settings is not None:
-        remote("umask 077; cat > .cache/cupid/settings.json", json.dumps(seed.check(settings)).encode())
-        opt = " --settings .cache/cupid/settings.json"
+        remote("umask 077; cat > .cache/phonectl/settings.json", json.dumps(seed.check(settings)).encode())
+        opt = " --settings .cache/phonectl/settings.json"
     log("installing next to the running system (a few minutes)")
     try:
-        out = remote("sudo -S -p '' cupid reinstall .cache/cupid/release.zip" + opt, pw)
+        out = remote("sudo -S -p '' phonectl reinstall .cache/phonectl/release.zip" + opt, pw)
     finally:
-        remote("rm -f .cache/cupid/release.zip .cache/cupid/settings.json")
+        remote("rm -f .cache/phonectl/release.zip .cache/phonectl/settings.json")
     for line in out.splitlines():
         log("phone: " + line)
     progress(0.95)
@@ -414,4 +422,4 @@ def create_key():
 
 
 def workdir():
-    return tempfile.TemporaryDirectory(prefix="cupid-installer-")
+    return tempfile.TemporaryDirectory(prefix="phonectl-installer-")

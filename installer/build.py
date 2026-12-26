@@ -6,7 +6,7 @@ import zipfile
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = [("installer", n) for n in ("__main__.py", "core.py", "passwd.py", "ui.html")] \
-    + [("src", "cupid/" + n) for n in ("__init__.py", "bootimg.py", "config.py", "seed.py")]
+    + [("src", "phonectl/" + n) for n in ("__init__.py", "bootimg.py", "config.py", "device.py", "seed.py")]
 
 with open(sys.argv[1], "wb") as f:
     f.write(b"#!/usr/bin/env python3\n")

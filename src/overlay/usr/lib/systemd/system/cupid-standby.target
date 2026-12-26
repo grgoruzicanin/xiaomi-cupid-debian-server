@@ -1,6 +1,0 @@
-[Unit]
-Description=Switched off on purpose, waiting for the power button
-Requires=sysinit.target cupid-standby.service
-After=sysinit.target
-AllowIsolate=yes
-Conflicts=rescue.target

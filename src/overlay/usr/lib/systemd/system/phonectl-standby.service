@@ -1,0 +1,9 @@
+[Unit]
+Description=Off mode: battery care only, display off
+After=sysinit.target
+Wants=phonectl-powerd.service phonectl-standby-panel.service
+ConditionPathExists=/run/phonectl/standby.json
+
+[Service]
+ExecStart=/usr/bin/python3 -m phonectl.standby
+Restart=on-failure

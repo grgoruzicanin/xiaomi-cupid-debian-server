@@ -4,9 +4,9 @@ import os
 
 import pytest
 
-PATH = os.path.join(os.path.dirname(__file__), "../../src/overlay/usr/bin/cupid-diag")
-loader = importlib.machinery.SourceFileLoader("cupid_diag", PATH)
-diag = importlib.util.module_from_spec(importlib.util.spec_from_loader("cupid_diag", loader))
+PATH = os.path.join(os.path.dirname(__file__), "../../src/overlay/usr/bin/phonectl-diag")
+loader = importlib.machinery.SourceFileLoader("phonectl_diag", PATH)
+diag = importlib.util.module_from_spec(importlib.util.spec_from_loader("phonectl_diag", loader))
 loader.exec_module(diag)
 
 R = diag.Redactor({"home-server": "<hostname>", "alice": "<user>", "My Net": "<wifi name>", "hunter2hunter2": "<psk>",
@@ -34,8 +34,8 @@ def test_secrets_are_removed(secret, line):
 
 @pytest.mark.parametrize("line", [
     "[   12.345678] ath11k_pci 0000:01:00.0: chip_id 0x12", "192.168.8.104/24 via 10.0.0.1", "23:59:58 power lost",
-    "kernel 7.3.11-cupid-server", "limit 500000 uA, 3921000 uV", "Battery 62 %, 41 C", "usb 1-1: new high-speed",
-    "pinctrl-sm8450 f100000.pinctrl: ok", "cupid-powerd: battery: hold (was charge)"])
+    "kernel 7.3.11-phonectl-server", "limit 500000 uA, 3921000 uV", "Battery 62 %, 41 C", "usb 1-1: new high-speed",
+    "pinctrl-sm8450 f100000.pinctrl: ok", "phonectl-powerd: battery: hold (was charge)"])
 def test_useful_text_stays(line):
     assert R(line) == line
 

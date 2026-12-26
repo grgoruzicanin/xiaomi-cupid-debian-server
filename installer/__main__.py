@@ -1,13 +1,14 @@
-"""Installer for the Xiaomi 12 home server.
+"""Installer for the phone home server.
 
-  python3 cupid-installer.pyz                 opens the installer in the browser
-  python3 cupid-installer.pyz usb  --settings my.json [--skip-check] [--yes]
-  python3 cupid-installer.pyz ssh  user@host [--settings my.json] [--yes]
-  python3 cupid-installer.pyz check           hardware check only, writes nothing
-  python3 cupid-installer.pyz example         prints a settings file to start from
+  python3 phonectl-installer.pyz                 opens the installer in the browser
+  python3 phonectl-installer.pyz usb  --settings my.json [--skip-check] [--yes]
+  python3 phonectl-installer.pyz ssh  user@host [--settings my.json] [--yes]
+  python3 phonectl-installer.pyz check           hardware check only, writes nothing
+  python3 phonectl-installer.pyz example         prints a settings file to start from
 """
 import argparse
 import getpass
+import html
 import http.server
 import json
 import os
@@ -20,7 +21,7 @@ import webbrowser
 
 import core
 import passwd
-from cupid import VERSION, seed
+from phonectl import VERSION, device, seed
 
 EXAMPLE = {
     "hostname": "home-server", "timezone": "Europe/Berlin",
@@ -48,7 +49,7 @@ def prepare(s):
 
 def check_settings(s):
     """Device settings get the same check as on the phone."""
-    from cupid import config
+    from phonectl import config
     st = s["settings"]
     values = dict({k: v[0] for k, v in config.SPEC.items()})
     for k, v in st.items():
@@ -99,7 +100,7 @@ class App:
         self.job, self.fb, self.bundle, self.problem = Job(), None, None, None
         try:
             if not bundle_path:
-                raise core.InstallError("No release archive (cupid-server-….zip) next to the installer.")
+                raise core.InstallError("No release archive (phonectl-server-….zip) next to the installer.")
             self.bundle = core.Bundle(bundle_path)
         except core.InstallError as e:
             self.problem = str(e)
@@ -159,6 +160,7 @@ class App:
 def serve(app, port=0, browser=True):
     token = secrets.token_urlsafe(24)
     page = pkgutil.get_data("__main__", "ui.html") or b""
+    page = page.replace(b"{{model}}", html.escape(device.MODEL).encode())
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def reply(self, code, data, kind="application/json"):
@@ -225,7 +227,7 @@ def load_settings(path):
 
 
 def main():
-    p = argparse.ArgumentParser(prog="cupid-installer", description=__doc__,
+    p = argparse.ArgumentParser(prog="phonectl-installer", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("mode", nargs="?", choices=("ui", "usb", "ssh", "check", "example"), default="ui")
     p.add_argument("target", nargs="?", help="user@host for ssh")
@@ -259,13 +261,13 @@ def main():
                 raise core.InstallError("usage: ssh user@host")
             confirm("The new system replaces the current one if it works; otherwise the phone returns to it.", a.yes,
                     "ERASE" if settings and settings.get("erase_data") else "INSTALL")
-            pw = os.environ.get("CUPID_SUDO_PASSWORD", "")
+            pw = os.environ.get("PHONECTL_SUDO_PASSWORD", "")
             if not pw and core.needs_password(host, user):
                 if not sys.stdin.isatty():
-                    raise core.InstallError("the phone needs a password: set CUPID_SUDO_PASSWORD")
+                    raise core.InstallError("the phone needs a password: set PHONECTL_SUDO_PASSWORD")
                 pw = getpass.getpass(f"Password of {user} on the phone: ")
             core.reinstall_ssh(host, user, pw, bundle, settings, print, progress, terminal=True)
-            print("The phone restarts now. Afterwards 'sudo cupid slots' shows which system is active.")
+            print("The phone restarts now. Afterwards 'sudo phonectl slots' shows which system is active.")
             return 0
         if a.mode == "usb" and settings is None:
             raise core.InstallError("--settings is required; see 'example'")

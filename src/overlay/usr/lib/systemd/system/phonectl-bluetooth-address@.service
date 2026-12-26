@@ -1,0 +1,8 @@
+[Unit]
+Description=Fixed Bluetooth address for hci%i
+Before=bluetooth.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -m phonectl.bluetooth %i

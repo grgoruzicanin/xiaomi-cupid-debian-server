@@ -2,7 +2,7 @@
 """Raw image to Android sparse image: mksparse.py INPUT OUTPUT
 
 The first chunk always holds exactly the first 64 KiB as raw data at file
-offset 40. The installer replaces it with the settings (see cupid/seed.py).
+offset 40. The installer replaces it with the settings (see phonectl/seed.py).
 
 Zero blocks are written as zeros ("fill"), never skipped: the phone's storage
 still holds the previous system, and file systems rely on their zeros.

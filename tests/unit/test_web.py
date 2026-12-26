@@ -9,6 +9,8 @@ import urllib.request
 
 import pytest
 
+from phonectl import device
+
 TOP = os.path.join(os.path.dirname(__file__), "..", "..")
 KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGJ3bW1hZGV1cGtleWZvcnRlc3RpbmdvbmxseHh4 me@pc"
 
@@ -36,7 +38,8 @@ def call(server, path, body=None, token=None, host=None):
 
 def test_page_and_token(server):
     page = urllib.request.urlopen(server[0] + "/").read().decode()
-    assert "Xiaomi 12 Home Server" in page and "http" not in re.sub(r"</?html[^>]*>", "", page).replace("httpd", "")
+    assert f"{device.MODEL} Home Server" in page
+    assert "http" not in re.sub(r"</?html[^>]*>", "", page).replace("httpd", "")
     for kw in ({"token": "wrong"}, {"host": "evil.example"}):
         with pytest.raises(urllib.error.HTTPError):
             call(server, "info", **kw)

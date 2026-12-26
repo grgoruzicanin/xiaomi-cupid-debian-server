@@ -7,10 +7,10 @@
 <li>Above 40 °C the battery is not charged.</li>
 <li>As a second safety net the charger's own firmware stops at 80 %, even if the software fails.</li>
 </ul>
-<p>The phone's charger accepts exactly one control: how much current it may draw from USB. The system always takes its power from there first; the battery covers only what is missing. The server adjusts this limit all the time. That gives the same result as a bypass, without one existing in the hardware: a few milliamperes still flow in or out, which <code>cupid status</code> shows as <i>Flow</i>.</p>
+<p>The phone's charger accepts exactly one control: how much current it may draw from USB. The system always takes its power from there first; the battery covers only what is missing. The server adjusts this limit all the time. That gives the same result as a bypass, without one existing in the hardware: a few milliamperes still flow in or out, which <code>phonectl status</code> shows as <i>Flow</i>.</p>
 <h3>Change the thresholds</h3>
-<pre><code>sudo cupid set battery.charge_start=40 battery.charge_stop=60
-sudo cupid set battery.charge_current_ma 300</code></pre>
+<pre><code>sudo phonectl set battery.charge_start=40 battery.charge_stop=60
+sudo phonectl set battery.charge_current_ma 300</code></pre>
 <p>If the server needs more than the power supply can deliver, the battery helps out and slowly empties. The state then reads <i>charging slowly</i> while <i>Flow</i> is negative. Use a stronger charger.</p>
 <h2 id="loss">When the power fails</h2>
 <div class="table"><table>
@@ -23,13 +23,13 @@ sudo cupid set battery.charge_current_ma 300</code></pre>
 <tr><td>Power returns after the shutdown</td><td>The phone starts by itself. If the battery was empty, it first charges to 15 %.</td></tr>
 <tr><td>Crash or frozen kernel</td><td>Restart after 10 seconds. See <a href="limits.html#watchdog">watchdog</a>.</td></tr>
 </table></div>
-<pre><code>sudo cupid set power.shutdown_delay 600     # stay on for 10 minutes
-sudo cupid set power.emergency_level 20</code></pre>
+<pre><code>sudo phonectl set power.shutdown_delay 600     # stay on for 10 minutes
+sudo phonectl set power.emergency_level 20</code></pre>
 <h2 id="off">Switching it off on purpose</h2>
 <p>Hold <kbd>Power</kbd> for 3 seconds, or run <code>sudo poweroff</code>. The server then stays off, also when the cable is disconnected and connected again.</p>
 <p>While the cable is connected, a phone cannot be completely off: the bootloader always starts a small charging system. Here that is an <b>off mode</b> without network, logins or display, using two processor cores to look after the battery. A short press on <kbd>Power</kbd> starts the server. Without the cable the phone is really off.</p>
 <p>To make the server start whenever power appears, even after a deliberate shutdown:</p>
-<pre><code>sudo cupid set power.standby_after_poweroff no</code></pre>
+<pre><code>sudo phonectl set power.standby_after_poweroff no</code></pre>
 <h2 id="heat">Heat protection</h2>
 <div class="table"><table>
 <tr><th></th><th>Slower from</th><th>Safe shutdown at</th></tr>

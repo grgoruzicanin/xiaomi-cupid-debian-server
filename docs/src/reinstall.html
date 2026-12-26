@@ -20,19 +20,19 @@
 <li>Keep the current settings, or enter new ones. Enter the server's address, user name and password. An SSH key is used if the server knows one of this computer; otherwise the password also serves for the login.</li>
 <li>Type <code>INSTALL</code> (<code>ERASE</code> if you chose to erase your files) and start. The release is uploaded, verified and unpacked while the server keeps running; then the phone restarts. It is unavailable for about two minutes.</li>
 <li>Check the result:
-<pre><code>sudo cupid slots</code></pre></li>
+<pre><code>sudo phonectl slots</code></pre></li>
 </ol>
 <p>Or without a browser:</p>
-<pre><code>python3 cupid-installer.pyz ssh admin@home-server.local
-python3 cupid-installer.pyz ssh admin@home-server.local --settings my-server.json</code></pre>
+<pre><code>python3 phonectl-installer.pyz ssh admin@home-server.local
+python3 phonectl-installer.pyz ssh admin@home-server.local --settings my-server.json</code></pre>
 <p>Or on the server itself:</p>
-<pre><code>sudo cupid reinstall cupid-server-{{version}}.zip --reboot</code></pre>
+<pre><code>sudo phonectl reinstall phonectl-server-{{version}}.zip --reboot</code></pre>
 <div class="note"><p><b>What stays:</b> <code>/home</code>, <code>/srv</code> and the server's SSH identity. <b>What goes:</b> all other changes, for example installed packages and files in <code>/etc</code> and <code>/var</code>. They are still in the previous system until the next reinstallation. To erase your files too, tick the box in the installer; this happens only after the new system has proven itself.</p></div>
 <h2 id="usb">Reinstall over USB</h2>
 <p>The same as the <a href="install.html">first installation</a>. It erases everything, including <code>/home</code> and <code>/srv</code>. A running server goes to fastboot mode without buttons:</p>
-<pre><code>sudo cupid fastboot</code></pre>
+<pre><code>sudo phonectl fastboot</code></pre>
 <h2 id="rollback">Go back to the previous version</h2>
-<pre><code>sudo cupid rollback
+<pre><code>sudo phonectl rollback
 sudo reboot</code></pre>
 <p>This works until the next update or reinstallation. It returns to the previous kernel after a kernel update, and to the previous system after a reinstallation.</p>
 <h2 id="old">Look into the previous system</h2>

@@ -18,7 +18,7 @@ an automated test (`tests/`). Everything else is listed under "Not tested".
 | Interrupted upload | Phone: running system unchanged, partial file removed |
 | Update that does not start | Phone: three starts cut short, previous image restored on the fourth |
 | Update that starts but whose SSH is broken | Phone: noticed, previous system back after the deadline (120 s for the test, default 600 s) |
-| `cupid rollback`, back and forth | Phone |
+| Rollback, back and forth | Phone |
 | Power fails and returns within 60 s | Phone: 38 s on battery, countdown cancelled |
 | Power fails for longer | Phone: safe shutdown after 62 s, starts by itself when power returns |
 | Off with the power button | Phone: stays off after unplugging and plugging in; button starts it |

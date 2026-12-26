@@ -7,12 +7,12 @@ import threading
 
 import pytest
 import test_boot
-from cupid import bootimg, gpt, slots
+from phonectl import bootimg, gpt, slots
 
 
 def image(name):
     return bootimg.build(gzip.compress(name.encode() * 5000), b"initrd " + name.encode(), test_boot.DTB,
-                         f"cupid.image={name} quiet")
+                         f"phonectl.image={name} quiet")
 
 
 class Phone:
@@ -31,8 +31,8 @@ class Phone:
     def slots(self):
         mounts = self.tmp / "mountinfo"
         mounts.write_text(f"1 0 0:1 /{self.root} / rw - btrfs /dev/sda38 rw\n")
-        self.mp.setenv("CUPID_MOUNTS", str(mounts))
-        return slots.Slots(str(self.tmp), self.disk, str(self.tmp / "boot_{}"), f"x cupid.image={self.running}")
+        self.mp.setenv("PHONECTL_MOUNTS", str(mounts))
+        return slots.Slots(str(self.tmp), self.disk, str(self.tmp / "boot_{}"), f"x phonectl.image={self.running}")
 
     def raw_attrs(self, slot, **kw):
         """what the bootloader itself may do, including the slot switch"""
@@ -78,7 +78,7 @@ class Phone:
         raise AssertionError("never came up")
 
     def initramfs(self):
-        """Same rules as src/initramfs/scripts/cupid"""
+        """Same rules as src/initramfs/scripts/phonectl"""
         f = self.tmp / "boot-state"
         s = slots.parse_state(f.read_text())
         self.root = s["active"]
@@ -248,9 +248,9 @@ def test_manual_rollback(phone):
 
 @pytest.mark.skipif(os.name == "nt", reason="needs Unix file locks")
 def test_lock_waits_for_a_status_command(tmp_path, monkeypatch):
-    """`cupid slots` in the wrong second once made the health check fail."""
+    """`phonectl slots` in the wrong second once made the health check fail."""
     import fcntl
-    monkeypatch.setattr(slots.hw, "machine_is_cupid", lambda: True)
+    monkeypatch.setattr(slots.hw, "machine_matches", lambda: True)
     monkeypatch.setattr(slots.state, "RUN", str(tmp_path))
     monkeypatch.setattr(slots, "top_level", contextlib.nullcontext)
     monkeypatch.setattr(slots, "Slots", lambda: "slots")

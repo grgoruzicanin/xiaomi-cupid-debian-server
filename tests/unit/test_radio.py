@@ -2,7 +2,7 @@
 import os
 import struct
 
-from cupid import bluetooth, offline, wifi
+from phonectl import bluetooth, offline, wifi
 
 
 def test_factory_address():

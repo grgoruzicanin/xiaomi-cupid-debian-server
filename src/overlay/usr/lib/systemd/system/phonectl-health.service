@@ -1,0 +1,11 @@
+[Unit]
+Description=Check this boot, keep or undo an update
+After=phonectl-powerd.service phonectl-firstboot.service ssh.socket
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -m phonectl.health
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

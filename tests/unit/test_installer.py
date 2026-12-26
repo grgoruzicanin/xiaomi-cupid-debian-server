@@ -15,11 +15,12 @@ sys.path.insert(0, os.path.join(TOP, "installer"))
 sys.path.insert(0, os.path.join(TOP, "tools"))
 import core  # noqa: E402
 import mkbundle  # noqa: E402
+import mkdocs  # noqa: E402
 import mksparse  # noqa: E402
 import passwd  # noqa: E402
 import test_boot  # noqa: E402
 import test_seed  # noqa: E402
-from cupid import bootimg, seed  # noqa: E402
+from phonectl import bootimg, device, seed, update  # noqa: E402
 
 
 def test_sha512_crypt():
@@ -37,7 +38,7 @@ def test_sha512_crypt_against_openssl(pw):
     assert passwd.sha512_crypt(pw, "abcdefgh12345678", 5000) == r.stdout.strip()
 
 
-SIZES = {k: v for k, v in mkbundle.DEVICE["partitions"].items()}
+SIZES = device.REQUIRES["partitions"]
 
 
 class Phone(core.Fastboot):
@@ -45,7 +46,7 @@ class Phone(core.Fastboot):
 
     def __init__(self, **over):
         self.exe, self.serial, self.log, self.flashed = "fake", None, [], {}
-        self.vars = {"product": "cupid", "unlocked": "yes", "current-slot": "a", "slot-count": "2",
+        self.vars = {"product": device.PRODUCT, "unlocked": "yes", "current-slot": "a", "slot-count": "2",
                      "is-userspace": "no", "battery-voltage": "3900",
                      "partition-size:userdata": hex(222 << 30),
                      **{"partition-size:" + k: hex(v) for k, v in SIZES.items()}, **over}
@@ -75,7 +76,7 @@ def release(tmp_path):
     import gzip
     d = tmp_path / "rel"
     d.mkdir()
-    img = bootimg.build(gzip.compress(b"k" * 9999), b"rd", test_boot.DTB, "cupid.image=1.0.abc")
+    img = bootimg.build(gzip.compress(b"k" * 9999), b"rd", test_boot.DTB, "phonectl.image=1.0.abc")
     (d / "boot.img").write_bytes(img)
     (d / "validate.img").write_bytes(img)
     (d / "vbmeta.img").write_bytes(b"AVB0".ljust(4096, b"\0"))
@@ -87,7 +88,7 @@ def release(tmp_path):
     mksparse.convert(str(d / "raw"), str(d / "userdata.simg"))
     sys.argv = ["mkbundle", str(d), "1.0.0", "12345"]
     mkbundle.main()
-    return str(d / "cupid-server-1.0.0.zip"), bytes(raw)
+    return str(d / "phonectl-server-1.0.0.zip"), bytes(raw)
 
 
 def unsparse(data):
@@ -101,6 +102,41 @@ def unsparse(data):
         off += size
     assert off == len(data) and len(out) == total * bs
     return bytes(out)
+
+
+def test_wrong_target_release_is_refused(release, monkeypatch):
+    monkeypatch.setattr(device, "PRODUCT", "another-phone")
+    with pytest.raises(core.InstallError, match="not for"):
+        core.Bundle(release[0])
+    with pytest.raises(ValueError, match="not for"):
+        update.Bundle(release[0])
+
+
+@pytest.mark.parametrize("field", ["MODEL", "PRODUCT"])
+def test_recovery_guide_cannot_be_rebranded(monkeypatch, field):
+    monkeypatch.setattr(device, field, "another-phone")
+    with pytest.raises(SystemExit, match="recovery.html"):
+        mkdocs.main()
+
+
+def test_release_cannot_weaken_partition_checks(release, tmp_path):
+    fb = Phone()
+    bundle = core.Bundle(release[0])
+    del bundle.requires["partitions"]["boot_a"]
+    with pytest.raises(core.InstallError, match="requirements"):
+        core.install_usb(fb, bundle, test_seed.GOOD, str(tmp_path), lambda x: None)
+    assert fb.writes == []
+
+
+def test_flash_steps_must_match_declared_layout(release, tmp_path, monkeypatch):
+    fb = Phone()
+    bundle = core.Bundle(release[0])
+    # Simulate a fork that changed both the installer and release requirements.
+    del bundle.requires["partitions"]["vendor_boot_b"]
+    monkeypatch.setattr(device, "REQUIRES", bundle.requires)
+    with pytest.raises(core.InstallError, match="flash steps"):
+        core.install_usb(fb, bundle, test_seed.GOOD, str(tmp_path), lambda x: None)
+    assert fb.writes == []
 
 
 def test_install(release, tmp_path):
@@ -119,9 +155,10 @@ def test_install(release, tmp_path):
 
 
 @pytest.mark.parametrize("over", [
-    {"product": "zeus"}, {"product": None}, {"unlocked": "no"}, {"unlocked": None}, {"current-slot": ""},
+    {"product": "wrong-phone"}, {"product": None}, {"unlocked": "no"}, {"unlocked": None}, {"current-slot": ""},
     {"slot-count": "1"}, {"is-userspace": "yes"}, {"battery-voltage": "3400"}, {"battery-voltage": "3400000"},
     {"partition-size:boot_a": "0x6000000"}, {"partition-size:boot_b": None},
+    {"partition-size:vbmeta_a": None}, {"partition-size:vbmeta_b": "0x1000"},
     {"partition-size:userdata": hex(10 << 30)}])
 def test_wrong_devices_are_refused_before_any_write(release, tmp_path, over):
     fb = Phone(**over)

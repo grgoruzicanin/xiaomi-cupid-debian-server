@@ -37,8 +37,8 @@ echo "=== 3/4 packages"
 echo "=== 4/4 system image"
 sudo "$top/rootfs/build.sh" "$work"
 
-cp "$work"/release/cupid-server-*.zip "$work/release/SHA256SUMS" "$top/release/"
-python3 "$top/installer/build.py" "$top/release/cupid-installer.pyz"
-(cd "$top/release" && sha256sum cupid-installer.pyz >>SHA256SUMS && sha256sum -c SHA256SUMS)
+cp "$work"/release/phonectl-server-*.zip "$work/release/SHA256SUMS" "$top/release/"
+python3 "$top/installer/build.py" "$top/release/phonectl-installer.pyz"
+(cd "$top/release" && sha256sum phonectl-installer.pyz >>SHA256SUMS && sha256sum -c SHA256SUMS)
 python3 "$top/tools/mkdocs.py"
 echo "Done: $top/release"

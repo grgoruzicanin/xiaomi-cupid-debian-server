@@ -1,7 +1,7 @@
 """Partition table and boot image code.
 
-The table is generated to look like the phone's boot LUN. If CUPID_GPT_DUMP
-(first and last seven blocks of the real one) or CUPID_BOOT_IMG are set, the same
+The table is generated to look like the phone's boot LUN. If PHONECTL_GPT_DUMP
+(first and last seven blocks of the real one) or PHONECTL_BOOT_IMG are set, the same
 code also runs against data from a real phone.
 """
 import gzip
@@ -11,7 +11,7 @@ import uuid
 import zlib
 
 import pytest
-from cupid import bootimg, gpt
+from phonectl import bootimg, gpt
 
 REAL = {"boot": "20117f86-e985-4357-b9ee-374bc1d8487d", "abl": "bd6928a1-4ce0-a038-4f3a-1495e3eddffb"}
 BLOCKS = 64
@@ -126,9 +126,9 @@ def test_power_cut_at_any_write_leaves_a_valid_copy(disk, monkeypatch):
         assert ok >= 1, cut
 
 
-@pytest.mark.skipif("CUPID_GPT_DUMP" not in os.environ, reason="no dump of a real phone")
+@pytest.mark.skipif("PHONECTL_GPT_DUMP" not in os.environ, reason="no dump of a real phone")
 def test_real_table(tmp_path):
-    d = open(os.environ["CUPID_GPT_DUMP"], "rb").read()
+    d = open(os.environ["PHONECTL_GPT_DUMP"], "rb").read()
     blocks = struct.unpack_from("<Q", d, 4096 + 32)[0] + 1
     p = tmp_path / "sde"
     with open(p, "wb") as f:
@@ -145,9 +145,19 @@ def test_real_table(tmp_path):
 DTB = b"\xd0\x0d\xfe\xed" + b"dtb" * 100
 
 
+def test_boot_image_product_name_limit(monkeypatch):
+    kernel = gzip.compress(b"kernel")
+    product = "0123456789abcdef"
+    monkeypatch.setattr(bootimg.device, "PRODUCT", product)
+    assert bootimg.build(kernel, b"ramdisk", DTB, "")[48:64] == product.encode("ascii")
+    monkeypatch.setattr(bootimg.device, "PRODUCT", product + "x")
+    with pytest.raises(ValueError, match="product name exceeds 16 bytes"):
+        bootimg.build(kernel, b"ramdisk", DTB, "")
+
+
 def test_boot_image():
     k = gzip.compress(b"kernel" * 1000)
-    cmd = "cupid.image=7.3.11-1-abc " + "x" * 600
+    cmd = "phonectl.image=7.3.11-1-abc " + "x" * 600
     p = bootimg.parse(bootimg.build(k, b"ramdisk", DTB, cmd))
     assert p["ok"] and p["kernel"] == k + DTB and p["ramdisk"] == b"ramdisk" and p["dtb"] == DTB
     assert p["cmdline"] == cmd and bootimg.image_id(cmd) == "7.3.11-1-abc"
@@ -159,9 +169,9 @@ def test_boot_image():
             bootimg.build(*bad)
 
 
-@pytest.mark.skipif("CUPID_BOOT_IMG" not in os.environ, reason="no boot image from a real phone")
+@pytest.mark.skipif("PHONECTL_BOOT_IMG" not in os.environ, reason="no boot image from a real phone")
 def test_rebuilds_a_working_image():
-    d = open(os.environ["CUPID_BOOT_IMG"], "rb").read()
+    d = open(os.environ["PHONECTL_BOOT_IMG"], "rb").read()
     p = bootimg.parse(d)
     assert p["ok"] and p["kernel"].endswith(p["dtb"])
     again = bytearray(bootimg.build(p["kernel"][:-len(p["dtb"])], p["ramdisk"], p["dtb"], p["cmdline"]))

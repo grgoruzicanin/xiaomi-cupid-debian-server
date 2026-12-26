@@ -1,0 +1,12 @@
+[Unit]
+Description=Permanent USB network (maintenance.usb_network = always)
+After=phonectl-firstboot.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecCondition=/usr/bin/python3 -c "import sys; from phonectl.config import Config; sys.exit(Config()['maintenance.usb_network'] != 'always')"
+ExecStart=/usr/lib/phonectl/usb-net start
+
+[Install]
+WantedBy=multi-user.target

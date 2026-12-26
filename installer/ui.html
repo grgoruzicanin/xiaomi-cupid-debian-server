@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Xiaomi 12 Home Server Installer</title>
+<title>{{model}} Home Server Installer</title>
 <style>
 :root{--bg:#f4f5f3;--card:#fff;--ink:#1d2320;--dim:#5e6963;--line:#d9deda;--acc:#0b6b4f;--acc-ink:#fff;--bad:#a92b1f;--badbg:#fbeae7;--ok:#0b6b4f;--okbg:#e5f3ed;--warn:#7a5200;--warnbg:#fdf3dc;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#141816;--card:#1d2320;--ink:#e8ece9;--dim:#9aa69f;--line:#343d38;--acc:#46b78f;--acc-ink:#08140f;--bad:#ff9d8f;--badbg:#3a1f1b;--ok:#6fd0ab;--okbg:#17332a;--warn:#f0c667;--warnbg:#352b14;color-scheme:dark}}
@@ -51,7 +51,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}dt{color:va
 </head>
 <body>
 <main>
-<h1>Xiaomi 12 Home Server</h1>
+<h1>{{model}} Home Server</h1>
 <p class="dim" id="release">Looking for the release archive…</p>
 <ol class="steps" id="steps"><li>Settings</li><li>Phone</li><li>Install</li><li>Done</li></ol>
 
@@ -111,7 +111,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}dt{color:va
 <div><label for="c3">Charging current <small>mA</small></label><input type="number" id="c3" value="500" min="100" max="3000" step="50"></div>
 <div><label for="c4">Shut down after a power loss of <small>seconds</small></label><input type="number" id="c4" value="60" min="0" max="86400"></div>
 </div>
-<p class="hint" style="margin-top:12px">These and all other settings can be changed later on the server with <code>cupid set</code>.</p>
+<p class="hint" style="margin-top:12px">These and all other settings can be changed later on the server with <code>phonectl set</code>.</p>
 </section>
 <section id="sshbox" hidden><h2>Current server</h2>
 <div class="row">

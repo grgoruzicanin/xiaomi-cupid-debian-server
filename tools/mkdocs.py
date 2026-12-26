@@ -8,7 +8,7 @@ import sys
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(TOP, "src"))
-from cupid import VERSION, config  # noqa: E402
+from phonectl import VERSION, config, device  # noqa: E402
 
 PAGES = [("index", "Overview"), ("install", "Install"), ("operate", "Everyday use"), ("power", "Battery, power, heat"),
          ("reinstall", "Reinstall and update"), ("recovery", "Emergency recovery"),
@@ -18,7 +18,7 @@ PAGES = [("index", "Overview"), ("install", "Install"), ("operate", "Everyday us
 def settings():
     """Table of all settings with the comments of the shipped file."""
     rows, sec = [], ""
-    with open(os.path.join(TOP, "src/overlay/etc/cupid/cupid.conf"), encoding="utf-8") as f:
+    with open(os.path.join(TOP, "src/overlay/etc/phonectl/phonectl.conf"), encoding="utf-8") as f:
         for line in f:
             if m := re.match(r"\[(\w+)\]", line):
                 sec = m[1]
@@ -33,13 +33,20 @@ def settings():
 
 
 def main():
+    model = html.escape(device.MODEL)
     src, out = os.path.join(TOP, "docs", "src"), os.path.join(TOP, "docs")
     bad = 0
     ids = {}
     bodies = {}
     for name, _ in PAGES:
         with open(os.path.join(src, name + ".html"), encoding="utf-8") as f:
-            bodies[name] = f.read().replace("{{settings}}", settings()).replace("{{version}}", VERSION)
+            source = f.read()
+            # Check the literal heading before substitution: never rebrand a GPT repair.
+            if name == "recovery" and not source.startswith(
+                    f"<h1>Emergency recovery: {model} ({html.escape(device.PRODUCT)})</h1>"):
+                sys.exit("Review docs/src/recovery.html and recovery/ for this phone, then update the literal recovery heading.")
+            bodies[name] = source.replace("{{settings}}", settings()).replace("{{version}}", VERSION)
+            bodies[name] = bodies[name].replace("{{model}}", model).replace("{{product}}", html.escape(device.PRODUCT))
         ids[name] = set(re.findall(r'id="([^"]+)"', bodies[name]))
     for name, title in PAGES:
         for link in re.findall(r'href="([^"]+)"', bodies[name]):
@@ -53,8 +60,8 @@ def main():
         nav = "\n".join(f'<a href="{n}.html"{" aria-current=page" if n == name else ""}>{t}</a>' for n, t in PAGES)
         with open(os.path.join(out, name + ".html"), "w", encoding="utf-8", newline="\n") as f:
             f.write(f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8">\n<meta name="viewport" '
-                    f'content="width=device-width,initial-scale=1">\n<title>{title} · Xiaomi 12 Home Server</title>\n'
-                    f'<link rel="stylesheet" href="style.css"></head>\n<body><nav><b>Xiaomi 12<br>Home Server</b>\n{nav}'
+                    f'content="width=device-width,initial-scale=1">\n<title>{title} · {model} Home Server</title>\n'
+                    f'<link rel="stylesheet" href="style.css"></head>\n<body><nav><b>{model}<br>Home Server</b>\n{nav}'
                     f'</nav>\n<main>\n{bodies[name]}\n</main></body></html>\n')
     return bad
 

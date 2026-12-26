@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-GEN = os.path.join(os.path.dirname(__file__), "../../src/overlay/usr/lib/systemd/system-generators/cupid-standby")
+GEN = os.path.join(os.path.dirname(__file__), "../../src/overlay/usr/lib/systemd/system-generators/phonectl-standby")
 
 
 @pytest.mark.skipif(not shutil.which("sh"), reason="needs a shell")
@@ -17,6 +17,6 @@ GEN = os.path.join(os.path.dirname(__file__), "../../src/overlay/usr/lib/systemd
 def test_start_by_cable(tmp_path, cmdline, cable):
     f = tmp_path / "cmdline"
     f.write_text(cmdline + "\n")
-    r = subprocess.run(["sh", GEN, "--check"], env={**os.environ, "CUPID_CMDLINE": f.as_posix()},
+    r = subprocess.run(["sh", GEN, "--check"], env={**os.environ, "PHONECTL_CMDLINE": f.as_posix()},
                        capture_output=True, text=True, check=True)
     assert (r.stdout.strip() == "external power") is cable

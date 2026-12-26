@@ -6,7 +6,7 @@ import shutil
 import subprocess
 
 import pytest
-from cupid import firstboot, health, seed
+from phonectl import firstboot, health, seed
 
 KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGJ3bW1hZGV1cGtleWZvcnRlc3RpbmdvbmxseHh4 me@pc"
 GOOD = {
@@ -75,7 +75,7 @@ def test_network_files():
 
 @pytest.mark.skipif(os.name == "nt", reason="needs Unix file permissions")
 def test_apply(tmp_path):
-    for d in ("etc/ssh", "etc/cupid", "usr/share/zoneinfo/Europe", "home/admin/.ssh"):
+    for d in ("etc/ssh", "etc/phonectl", "usr/share/zoneinfo/Europe", "home/admin/.ssh"):
         (tmp_path / d).mkdir(parents=True)
     (tmp_path / "usr/share/zoneinfo/Europe/Zagreb").write_text("")
     (tmp_path / "etc/passwd").write_text("root:x:0:0::/root:/bin/sh\n")
@@ -87,10 +87,10 @@ def test_apply(tmp_path):
     assert os.readlink(tmp_path / "etc/localtime") == "/usr/share/zoneinfo/Europe/Zagreb"
     p = tmp_path / "etc/NetworkManager/system-connections/wifi.nmconnection"
     assert p.stat().st_mode & 0o777 == 0o600
-    assert "PasswordAuthentication no" in (tmp_path / "etc/ssh/sshd_config.d/10-cupid.conf").read_text()
+    assert "PasswordAuthentication no" in (tmp_path / "etc/ssh/sshd_config.d/10-phonectl.conf").read_text()
     assert any(c[0] == "useradd" for c, _ in ran)
     assert not any("$6$" in " ".join(c) for c, _ in ran), "password hash visible in the process list"
-    assert "charge_stop = 65" in (tmp_path / "etc/cupid/cupid.conf.d/90-local.conf").read_text()
+    assert "charge_stop = 65" in (tmp_path / "etc/phonectl/phonectl.conf.d/90-local.conf").read_text()
     if shutil.which("nmcli") and os.geteuid() == 0:
         assert subprocess.run(["nmcli", "--offline", "connection", "modify", "connection.id", "x"],
                               input=p.read_text(), text=True, capture_output=True, check=False).returncode == 0

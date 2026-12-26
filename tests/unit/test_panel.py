@@ -1,8 +1,8 @@
 import pytest
-from cupid import screen, state, status, tui
-from cupid.buttons import DOWN, POWER, UP, Buttons
-from cupid.config import Config
-from cupid.panel import Panel
+from phonectl import screen, state, status, tui
+from phonectl.buttons import DOWN, POWER, UP, Buttons
+from phonectl.config import Config
+from phonectl.panel import Panel
 
 
 @pytest.fixture
@@ -134,7 +134,7 @@ def test_maintenance_toggles(panel):
     panel.key(DOWN, True)
     panel.now["t"] += 3.1
     panel.tick()
-    assert panel.ran == ["systemctl --no-block start cupid-maintenance.service"] and panel.screen.on
+    assert panel.ran == ["systemctl --no-block start phonectl-maintenance.service"] and panel.screen.on
 
 
 def test_standby_only_starts(panel):
@@ -142,7 +142,7 @@ def test_standby_only_starts(panel):
     press(panel, POWER, 5)
     assert panel.ran == []
     press(panel, POWER)
-    assert panel.ran == ["systemctl --no-block start cupid-leave-standby.service"]
+    assert panel.ran == ["systemctl --no-block start phonectl-leave-standby.service"]
 
 
 SAMPLE = {

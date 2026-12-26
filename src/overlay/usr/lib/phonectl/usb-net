@@ -1,0 +1,79 @@
+#!/bin/sh
+# Network over the phone's USB cable: usb-net start|stop
+# The phone is 172.16.42.1 and gives the computer 172.16.42.2. It offers
+# neither a gateway nor DNS, so the computer's own internet access stays as it
+# is. Used by the running system and by the rescue system in the initramfs.
+G=/sys/kernel/config/usb_gadget/phonectl
+ADDR=172.16.42.1
+PID=/run/usb-net.pid
+bb=$(command -v busybox-static || command -v busybox)
+
+say() { echo "usb-net: $*" >&2; }
+
+start() {
+	if [ ! -d $G ] || [ -z "$(cat $G/UDC)" ]; then
+		[ -d /sys/kernel/config/usb_gadget ] || mount -t configfs none /sys/kernel/config || return 1
+		udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
+		[ -n "$udc" ] || { say "no USB device controller (is the port in host mode?)"; return 1; }
+		serial=$(tr -d '\0' 2>/dev/null </proc/device-tree/serial-number)
+		mkdir -p $G/strings/0x409 $G/configs/c.1/strings/0x409 $G/functions/ncm.usb0 || return 1
+		echo 0x1d6b >$G/idVendor
+		echo 0x0104 >$G/idProduct
+		echo 0x0200 >$G/bcdUSB
+		echo phonectl >$G/strings/0x409/manufacturer
+		echo "Phone home server" >$G/strings/0x409/product
+		echo "${serial:-phonectl}" >$G/strings/0x409/serialnumber
+		echo "USB network" >$G/configs/c.1/strings/0x409/configuration
+		# fixed addresses: the computer keeps recognising the same interface
+		echo 02:c0:1d:12:00:01 >$G/functions/ncm.usb0/dev_addr
+		echo 02:c0:1d:12:00:02 >$G/functions/ncm.usb0/host_addr
+		# Windows picks its own NCM driver with this
+		echo 1 >$G/os_desc/use
+		echo 0xcd >$G/os_desc/b_vendor_code
+		echo MSFT100 >$G/os_desc/qw_sign
+		echo WINNCM >$G/functions/ncm.usb0/os_desc/interface.ncm/compatible_id
+		[ -e $G/configs/c.1/ncm.usb0 ] || ln -s $G/functions/ncm.usb0 $G/configs/c.1/
+		[ -e $G/os_desc/c.1 ] || ln -s $G/configs/c.1 $G/os_desc/
+		echo "$udc" >$G/UDC || { say "cannot bind to $udc"; return 1; }
+	fi
+	# The port's role normally comes from the battery coprocessor. In the rescue
+	# system that does not run; the controller only looks for a cable when its
+	# role changes.
+	if [ ! -e /sys/class/typec/port0 ]; then
+		for r in /sys/class/usb_role/*/role; do
+			[ -w "$r" ] && echo none >"$r" && echo device >"$r"
+		done
+	fi
+	dev=$(cat $G/functions/ncm.usb0/ifname)
+	ip addr show dev "$dev" | grep -q "$ADDR/" || ip addr add $ADDR/24 dev "$dev" || return 1
+	ip link set dev "$dev" up || return 1
+	if ! { [ -s $PID ] && kill -0 "$(cat $PID)" 2>/dev/null; }; then
+		mkdir -p /run/usb-net
+		: >/run/usb-net/leases
+		cat >/run/usb-net/udhcpd.conf <<-EOF
+			start 172.16.42.2
+			end 172.16.42.2
+			interface $dev
+			max_leases 1
+			lease_file /run/usb-net/leases
+			pidfile $PID
+			opt subnet 255.255.255.0
+			opt lease 600
+		EOF
+		"$bb" udhcpd -S /run/usb-net/udhcpd.conf || { say "DHCP server failed"; return 1; }
+	fi
+}
+
+stop() {
+	[ -s $PID ] && kill "$(cat $PID)" 2>/dev/null
+	rm -f $PID
+	[ -d $G ] || return 0
+	echo "" >$G/UDC 2>/dev/null
+	rm -f $G/os_desc/c.1 $G/configs/c.1/ncm.usb0
+	rmdir $G/configs/c.1/strings/0x409 $G/configs/c.1 $G/functions/ncm.usb0 $G/strings/0x409 $G
+}
+
+case "$1" in
+start | stop) "$1" ;;
+*) echo "usage: usb-net start|stop" >&2; exit 2 ;;
+esac

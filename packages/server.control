@@ -1,11 +1,11 @@
-Package: cupid-server
+Package: phonectl-server
 Version: @VERSION@
 Architecture: all
-Maintainer: Xiaomi 12 Home Server <root@localhost>
+Maintainer: phonectl <root@localhost>
 Section: admin
 Priority: optional
 Depends: python3, systemd, initramfs-tools, busybox-static, klibc-utils, dropbear-bin, evtest, kbd, console-setup-linux, btrfs-progs, network-manager, modemmanager, libqmi-utils, rmtfs, tqftpserv, bluez, iproute2, openssh-server, zstd
-Description: Ubuntu home server on a Xiaomi 12
+Description: Ubuntu home server tools for a phone
  Battery used as an uninterruptible power supply, shutdown and restart around
  power losses, thermal protection, status display and buttons, USB maintenance
  network, updates with automatic rollback.

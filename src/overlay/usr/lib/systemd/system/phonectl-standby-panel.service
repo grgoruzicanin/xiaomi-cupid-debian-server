@@ -1,0 +1,8 @@
+[Unit]
+Description=Power button and display in off mode
+After=phonectl-hardware.service
+Conflicts=phonectl-panel.service
+
+[Service]
+ExecStart=/usr/bin/python3 -m phonectl.panel --standby
+Restart=on-failure

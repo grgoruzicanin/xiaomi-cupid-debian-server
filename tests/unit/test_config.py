@@ -1,10 +1,10 @@
 import pytest
-from cupid import config
-from cupid.config import SPEC, Config, save
+from phonectl import config
+from phonectl.config import SPEC, Config, save
 
 
 def conf(tmp_path, text):
-    p = tmp_path / "cupid.conf"
+    p = tmp_path / "phonectl.conf"
     p.write_text(text)
     return Config(str(p))
 
@@ -18,7 +18,7 @@ def test_defaults_match_the_requirements(tmp_path):
 
 def test_shipped_file_lists_every_setting_with_its_default():
     import os
-    c = os.path.join(os.path.dirname(__file__), "..", "..", "src", "overlay", "etc", "cupid", "cupid.conf")
+    c = os.path.join(os.path.dirname(__file__), "..", "..", "src", "overlay", "etc", "phonectl", "phonectl.conf")
     text = open(c, encoding="utf-8").read()
     import configparser
     cp = configparser.ConfigParser(inline_comment_prefixes=("#",))
@@ -53,15 +53,15 @@ def test_garbage_file_keeps_protections(tmp_path):
 
 
 def test_drop_in_overrides(tmp_path):
-    p = tmp_path / "cupid.conf"
+    p = tmp_path / "phonectl.conf"
     p.write_text("[display]\ntimeout = 30\n")
-    (tmp_path / "cupid.conf.d").mkdir()
-    (tmp_path / "cupid.conf.d" / "50-x.conf").write_text("[display]\ntimeout = 90\n")
+    (tmp_path / "phonectl.conf.d").mkdir()
+    (tmp_path / "phonectl.conf.d" / "50-x.conf").write_text("[display]\ntimeout = 90\n")
     assert Config(str(p))["display.timeout"] == 90
 
 
 def test_save_checks_value_and_combination(tmp_path):
-    p = str(tmp_path / "cupid.conf")
+    p = str(tmp_path / "phonectl.conf")
     save({"battery.charge_stop": "80"}, p)
     assert Config(p)["battery.charge_stop"] == 80
     with pytest.raises(ValueError):

@@ -6,14 +6,10 @@ import os
 import sys
 import zipfile
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
+from phonectl import device  # noqa: E402
+
 FILES = ("boot.img", "validate.img", "vbmeta.img", "userdata.simg", "rootfs.tar.zst")
-# What the installer insists on before it writes anything
-DEVICE = {
-    "product": ["cupid"], "soc_id": 457, "block_size": 4096,
-    "partitions": {"boot_a": 201326592, "boot_b": 201326592, "vendor_boot_a": 100663296, "vendor_boot_b": 100663296,
-                   "dtbo_a": 25165824, "dtbo_b": 25165824},
-    "min_userdata": 100 << 30,
-}
 
 
 def sha256(path):
@@ -28,8 +24,8 @@ def main():
     out, version, unpacked = sys.argv[1:4]
     files = {n: {"size": os.path.getsize(os.path.join(out, n)), "sha256": sha256(os.path.join(out, n))} for n in FILES}
     files["rootfs.tar.zst"]["unpacked"] = int(unpacked)
-    m = {"format": 1, "device": "cupid", "version": version, "requires": DEVICE, "files": files}
-    name = os.path.join(out, f"cupid-server-{version}.zip")
+    m = {"format": 1, "device": device.PRODUCT, "version": version, "requires": device.REQUIRES, "files": files}
+    name = os.path.join(out, f"phonectl-server-{version}.zip")
     with zipfile.ZipFile(name, "w", zipfile.ZIP_STORED) as z:
         for n, data in [("manifest.json", json.dumps(m, indent=1).encode())]:
             z.writestr(zipfile.ZipInfo(n), data)

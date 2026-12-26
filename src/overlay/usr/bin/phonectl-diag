@@ -1,0 +1,496 @@
+#!/usr/bin/python3
+"""Hardware report and tests for the phone home server.
+
+  sudo phonectl-diag                 collect a report (about 20 seconds)
+  sudo phonectl-diag --stress 120    the same with a CPU load test for 120 s
+  sudo phonectl-diag watch           record what happens during a physical test
+                                  (pull the cable, press buttons, plug a dock)
+
+It only reads: no partition, setting or service is changed. --stress makes the
+phone warm; that is all. The report is a text file that can be shared: names,
+addresses, serial numbers, keys and passwords are replaced by placeholders.
+"""
+import argparse
+import glob
+import json
+import os
+import re
+import select
+import shutil
+import struct
+import subprocess
+import sys
+import time
+
+from phonectl import device
+
+FORMAT = 1
+
+
+def read(path, default=""):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read().strip("\0\n ")
+    except OSError:
+        return default
+
+
+def number(path):
+    try:
+        return int(read(path))
+    except ValueError:
+        return None
+
+
+def run(*cmd, timeout=20):
+    if not shutil.which(cmd[0]):
+        return f"({cmd[0]} is not installed)"
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, check=False,
+                           stdin=subprocess.DEVNULL)
+    except (subprocess.TimeoutExpired, OSError) as e:
+        return f"({cmd[0]}: {e})"
+    return (r.stdout + ("\n" + r.stderr if r.returncode and r.stderr else "")).strip()
+
+
+# --- redaction ---------------------------------------------------------------
+
+class Redactor:
+    """Two layers: values known to be private on this system, then patterns."""
+
+    PATTERNS = [
+        (r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|\Z)", "<private key>"),
+        (r"\b(ssh-(?:ed25519|rsa|dss)|ecdsa-sha2-\S+|sk-\S+@openssh\.com) [A-Za-z0-9+/=]{20,}( \S+)?", r"\1 <key>"),
+        (r"\$(?:1|5|6|y|2[aby]|gy|7)\$[^\s:\"']{8,}", "<password hash>"),
+        (r"(?i)\b(psk|password|passwd|passphrase|secret|token|api[-_]?key|pin|wep-key\d?|sae-password|private-key)"
+         r"(\s*[=:]\s*|\"\s*:\s*\")[^\s\",;]+", r"\1\2<removed>"),
+        (r"(?i)\b(authorization:?|bearer|basic)\s+[A-Za-z0-9+/_.=-]{8,}", r"\1 <removed>"),
+        (r"://[^/\s:@]+:[^/\s@]+@", "://<login>@"),
+        (r"(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b", "<mac>"),
+        (r"(?i)\b(imei|imsi|iccid|meid|msisdn|esn|phone number|own numbers?|equipment id\w*|serial(?: ?number|no)?)"
+         r"(['\"]?\s*[=:|]\s*['\"]?)[^\s'\",;]+", r"\1\2<removed>"),
+        (r"(?<![\d.])\d{15,20}(?![\d.])", "<long number>"),
+        (r"(?i)\b(ssid|bssid)(['\"]?\s*[=:]\s*)('[^']*'|\"[^\"]*\"|\S+)", r"\1\2<removed>"),
+        (r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b", "<e-mail>"),
+        (r"androidboot\.(serialno|cpuid|cert|vbmeta\.digest|secureboot\S*)=\S+", r"androidboot.\1=<removed>"),
+    ]
+
+    def __init__(self, known=None):
+        self.known = known if known is not None else self.collect()
+
+    @staticmethod
+    def collect():
+        """{private value: placeholder}, read from this system."""
+        out = {}
+
+        def add(v, name):
+            v = (v or "").strip()
+            if len(v) >= 3 and v.lower() not in ("root", "phonectl", "none", "unknown", "wifi", "auto", "default"):
+                out[v] = f"<{name}>"
+        add(read("/etc/hostname"), "hostname")
+        add(read("/etc/machine-id"), "machine-id")
+        add(read("/sys/devices/soc0/serial_number"), "serial")
+        add(read("/proc/device-tree/serial-number"), "serial")
+        for line in read("/etc/passwd").split("\n"):
+            f = line.split(":")
+            if len(f) > 6 and f[2].isdigit() and 1000 <= int(f[2]) < 60000:
+                add(f[0], "user")
+                add(f[4].split(",")[0], "user")
+        for p in glob.glob("/etc/NetworkManager/system-connections/*") \
+                + glob.glob("/run/NetworkManager/system-connections/*") + glob.glob("/etc/netplan/*"):
+            for k, v in re.findall(r"(?m)^\s*(ssid|psk|password|pin|username|apn|identity)\s*[=:]\s*(.+?)\s*$", read(p)):
+                add(v.strip("\"'"), "wifi name" if k == "ssid" else k)
+                if k == "ssid" and re.fullmatch(r"(\d+;)+", v):
+                    add(bytes(int(x) for x in v.split(";") if x).decode("utf-8", "replace"), "wifi name")
+        try:
+            with open("/var/lib/phonectl/seed.json", encoding="utf-8") as f:
+                s = json.load(f)
+            add((s.get("wifi") or {}).get("ssid"), "wifi name")
+            add((s.get("wifi") or {}).get("password"), "psk")
+            for k in ("apn", "username", "password", "pin"):
+                add((s.get("cellular") or {}).get(k), k)
+        except (OSError, ValueError):
+            pass
+        return out
+
+    def __call__(self, text):
+        for v in sorted(self.known, key=len, reverse=True):
+            text = re.sub(r"(?<![A-Za-z0-9])" + re.escape(v) + r"(?![A-Za-z0-9])", self.known[v], text)
+        for pat, to in self.PATTERNS:
+            text = re.sub(pat, to, text, flags=re.S if "BEGIN" in pat else 0)
+        return re.sub(r"(?i)(?<![0-9a-z:.])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f:]*[0-9a-f](?![0-9a-z:])", self._ip6,
+                      re.sub(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])", self._ip4, text))
+
+    @staticmethod
+    def _ip4(m):
+        """Private addresses help with troubleshooting and identify nobody."""
+        a = [int(x) for x in m[0].split(".")]
+        if max(a) > 255 or a[0] in (0, 10, 127, 255) or a[:2] in ([192, 168], [169, 254]) \
+                or a[0] == 172 and 16 <= a[1] < 32 or a[0] == 100 and 64 <= a[1] < 128:
+            return m[0]
+        return "<public ip>"
+
+    @staticmethod
+    def _ip6(m):
+        t = m[0].lower()
+        if t == "::1":
+            return t
+        if t.startswith("fe80:"):       # often contains the hardware address
+            return "<link-local ip>"
+        # times (12:34:56) and PCI addresses (0000:01:00) are not IP addresses
+        return "<ip6>" if "::" in t or t.count(":") >= 4 else m[0]
+
+
+# --- facts -------------------------------------------------------------------
+
+def supplies():
+    out = {}
+    for p in sorted(glob.glob("/sys/class/power_supply/*")):
+        d = {}
+        for f in sorted(os.listdir(p)):
+            if os.path.isfile(f"{p}/{f}") and f not in ("uevent", "serial_number", "type"):
+                v = read(f"{p}/{f}", None)
+                if v not in (None, ""):
+                    d[f] = v
+        out[os.path.basename(p)] = d
+    return out
+
+
+def temperatures():
+    out = {}
+    for p in glob.glob("/sys/class/thermal/thermal_zone*"):
+        t = number(p + "/temp")
+        if t is not None and -30000 < t < 200000:
+            name = read(p + "/type")
+            out[name] = max(out.get(name, -99), t / 1000)
+    return out
+
+
+def networks():
+    out = {}
+    for p in sorted(glob.glob("/sys/class/net/*")):
+        n = os.path.basename(p)
+        if n != "lo":
+            out[n] = f"{read(p + '/operstate')} {read(p + '/speed') or '-'} " \
+                     f"{os.path.basename(os.path.realpath(p + '/device/driver'))}"
+    return out
+
+
+def usb_devices():
+    out = {}
+    for p in sorted(glob.glob("/sys/bus/usb/devices/*")):
+        if os.path.exists(p + "/idVendor"):
+            out[os.path.basename(p)] = f"{read(p + '/idVendor')}:{read(p + '/idProduct')} " \
+                                       f"{read(p + '/manufacturer')} {read(p + '/product')} {read(p + '/speed')} Mbit/s"
+    return out
+
+
+def typec():
+    out = {}
+    for p in sorted(glob.glob("/sys/class/typec/port*")):
+        if os.path.isfile(p + "/data_role"):
+            for f in ("data_role", "power_role", "power_operation_mode", "orientation"):
+                out[f"{os.path.basename(p)}.{f}"] = read(f"{p}/{f}")
+    for p in glob.glob("/sys/class/usb_role/*/role"):
+        out["usb_role"] = read(p)
+    return out
+
+
+# --- checks ------------------------------------------------------------------
+
+class Checks(list):
+    def add(self, name, result, detail=""):
+        """result: True, False or None for 'cannot be tested here'"""
+        self.append((name, {True: "PASS", False: "FAIL", None: "SKIP"}[result], detail))
+
+
+def checks():
+    c = Checks()
+    root = os.geteuid() == 0
+    compatible = read("/proc/device-tree/compatible").replace("\0", " ")
+    c.add(f"device is {device.COMPATIBLE}", device.COMPATIBLE in compatible.split(), compatible)
+    c.add(f"SoC is {device.SOC.upper()}", read("/sys/devices/soc0/soc_id") == str(device.SOC_ID),
+          read("/sys/devices/soc0/machine"))
+    n = len(glob.glob("/sys/devices/system/cpu/cpu[0-9]*/online")) or os.cpu_count()
+    c.add("8 CPU cores online", os.cpu_count() == 8, f"{os.cpu_count()} of {n}")
+    s = supplies()
+    b, u = s.get("qcom-battmgr-bat", {}), s.get("qcom-battmgr-usb", {})
+    c.add("battery readings", bool(b.get("capacity")), f"{b.get('capacity')} %, {b.get('status')}, "
+          f"{b.get('cycle_count')} cycles")
+    c.add("charging control", "input_current_limit" in u, f"input limit {u.get('input_current_limit')} uA")
+    t = temperatures()
+    c.add("temperature sensors", len(t) > 10, f"{len(t)} sensors, hottest {max(t.values(), default=0):.0f} C")
+    c.add("display", os.path.exists("/sys/class/graphics/fb0") and bool(glob.glob("/sys/class/backlight/*")),
+          read("/sys/class/graphics/fb0/virtual_size"))
+    names = [read(p) for p in glob.glob("/sys/class/input/event*/device/name")]
+    c.add("buttons", {"pmic_pwrkey", "pmic_resin", "gpio-keys"} <= set(names), ", ".join(names))
+    rp = {read(p + "/name"): read(p + "/state") for p in glob.glob("/sys/class/remoteproc/*")}
+    c.add("battery/USB coprocessor (adsp)", rp.get("adsp") == "running", str(rp))
+    c.add("modem coprocessor", rp.get("modem") == "running", str(rp))
+    wl = [os.path.basename(os.path.dirname(p)) for p in glob.glob("/sys/class/net/*/phy80211")]
+    c.add("Wi-Fi adapter", bool(wl), ", ".join(wl))
+    c.add("default route", bool(run("ip", "route", "show", "default")), run("ip", "route", "show", "default"))
+    hci = glob.glob("/sys/class/bluetooth/hci*")
+    c.add("Bluetooth adapter", bool(hci), run("bluetoothctl", "show")[:300] if hci else "")
+    mm = run("mmcli", "-L")
+    c.add("modem found by ModemManager", "/Modem/" in mm, mm)
+    if "/Modem/" in mm:
+        st = run("mmcli", "-m", "any")
+        c.add("SIM card", None if "sim-missing" in st else True, "none inserted" if "sim-missing" in st else "present")
+    dec = []
+    for p in sorted(glob.glob("/sys/class/video4linux/video*/name")):
+        dec.append(read(p))
+    c.add("hardware video codec", any("iris" in d or "venus" in d or "qcom" in d for d in dec), ", ".join(dec))
+    w = read("/sys/class/watchdog/watchdog0/identity")
+    c.add("watchdog", bool(w) or None, w or "the firmware offers none")
+    c.add("USB device mode", bool(glob.glob("/sys/class/udc/*")), str(typec()))
+    if root:
+        c.add("storage reads", *storage())
+    for u in ("phonectl-powerd", "phonectl-panel", "ssh.socket", "NetworkManager", "ModemManager", "rmtfs", "tqftpserv"):
+        st = run("systemctl", "is-active", u)
+        c.add(f"service {u}", st == "active", st)
+    failed = run("systemctl", "--failed", "--no-legend", "--plain")
+    c.add("no failed services", not failed, failed)
+    d = shutil.disk_usage("/")
+    c.add("free space", d.free > 2 << 30, f"{d.free >> 30} of {d.total >> 30} GiB free")
+    r = run("btrfs", "device", "stats", "/")
+    c.add("no disk errors", root and all(x.endswith(" 0") for x in r.split("\n")) if root else None, r)
+    cg = read("/sys/fs/cgroup/cgroup.controllers")
+    c.add("containers (cgroups, overlayfs)", all(x in cg for x in ("cpu", "memory", "pids", "io")), cg)
+    return c
+
+
+def storage(mib=256):
+    """Uncached sequential read of the start of the root device."""
+    dev = os.path.realpath("/dev/disk/by-partlabel/userdata")
+    try:
+        fd = os.open(dev, os.O_RDONLY)
+        os.posix_fadvise(fd, 0, mib << 20, os.POSIX_FADV_DONTNEED)
+        t = time.monotonic()
+        for i in range(mib):
+            os.pread(fd, 1 << 20, i << 20)
+        t = time.monotonic() - t
+        os.close(fd)
+        return mib / t > 100, f"{mib / t:.0f} MiB/s"
+    except OSError as e:
+        return False, str(e)
+
+
+def stress(seconds):
+    """All cores busy; shows whether throttling keeps the phone in its limits."""
+    log = []
+    procs = [subprocess.Popen([sys.executable, "-c", "while True: sum(i*i for i in range(10**5))"])
+             for _ in range(os.cpu_count() or 1)]
+    try:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            time.sleep(5)
+            t = temperatures()
+            f = [number(p) or 0 for p in sorted(glob.glob("/sys/devices/system/cpu/cpufreq/policy*/scaling_cur_freq"))]
+            b = supplies().get("qcom-battmgr-bat", {})
+            hot = max((v for k, v in t.items() if "cpu" in k), default=0)
+            log.append(f"{seconds - (end - time.monotonic()):4.0f} s  CPU {hot:.0f} C  battery {b.get('temp', '?')}/10 C  "
+                       f"{b.get('current_now', '?')} uA  MHz {'/'.join(str(x // 1000) for x in f)}")
+            print(log[-1], flush=True)
+            if hot > 105:
+                log.append("stopped: too hot")
+                break
+    finally:
+        for p in procs:
+            p.kill()
+            p.wait()
+    return "\n".join(log)
+
+
+# --- report ------------------------------------------------------------------
+
+def report(a):
+    out = [f"# {device.MODEL} home server: hardware report (format {FORMAT})",
+           f"created {time.strftime('%Y-%m-%d %H:%M:%S %Z')}, read-only, private data replaced by <placeholders>"]
+
+    def section(title, body):
+        out.append(f"\n## {title}\n```\n{body if body else '(empty)'}\n```")
+    print("checking the hardware ...", flush=True)
+    c = checks()
+    section("Summary", "\n".join(f"{r} {n}: {' '.join(str(d).split())[:300]}" for n, r, d in c))
+    if a.stress:
+        print(f"load test, {a.stress} s ...", flush=True)
+        section("Load test", stress(a.stress))
+    print("collecting logs ...", flush=True)
+    section("Versions", "\n".join([read("/etc/os-release").split("\n")[0], read("/etc/phonectl/release"),
+                                   run("uname", "-a"), read("/proc/cmdline"),
+                                   run("dpkg-query", "-W", "-f", "${Package} ${Version}\n", "linux-image-*", "phonectl-*",
+                                       "systemd", "network-manager", "modemmanager", "linux-firmware-*")]))
+    section("Settings that differ from the defaults, problems",
+            "\n".join(x for x in run("phonectl", "config").split("\n") if "default" in x or "problem" in x) or "none")
+    section("Boot slots", run("phonectl", "slots") if os.geteuid() == 0 else "needs root")
+    section("Power daemon", read("/run/phonectl/power.json"))
+    section("Power supplies", "\n".join(f"{n}: " + ", ".join(f"{k}={v}" for k, v in d.items())
+                                        for n, d in supplies().items()))
+    section("Temperatures (C)", ", ".join(f"{k} {v:.1f}" for k, v in sorted(temperatures().items())))
+    section("CPU clocks", "\n".join(f"{p}: {read(p + '/scaling_governor')} {read(p + '/scaling_cur_freq')} of "
+                                    f"{read(p + '/scaling_min_freq')}-{read(p + '/scaling_max_freq')} "
+                                    f"(hardware {read(p + '/cpuinfo_max_freq')})"
+                                    for p in sorted(glob.glob("/sys/devices/system/cpu/cpufreq/policy*"))))
+    section("Uptime, load, memory", "\n".join([run("uptime"), run("free", "-m"), read("/proc/pressure/cpu"),
+                                               read("/proc/pressure/memory"), read("/proc/pressure/io")]))
+    section("Most CPU time", "\n".join(run("ps", "-eo", "pcpu,pmem,rss,etime,comm", "--sort=-pcpu").split("\n")[:12]))
+    section("Wake-ups per interrupt since boot", interrupts())
+    section("USB", "\n".join([str(typec()), *(f"{k} {v}" for k, v in usb_devices().items())]))
+    section("Network", "\n".join([*(f"{k}: {v}" for k, v in networks().items()), run("ip", "-br", "address"),
+                                  run("ip", "route"), wifi_link()]))
+    section("Modem", run("mmcli", "-m", "any"))
+    section("Storage", "\n".join([run("lsblk", "-o", "NAME,SIZE,FSTYPE,MOUNTPOINTS,PARTLABEL"),
+                                  run("df", "-h", "/"), run("btrfs", "filesystem", "usage", "-T", "/")]))
+    section("Boot time", run("systemd-analyze") + "\n" + "\n".join(run("systemd-analyze", "blame").split("\n")[:12]))
+    section("Log of our services (this boot)", tail(run("journalctl", "-b", "-o", "short-monotonic", "--no-pager",
+                                                        "-u", "phonectl-*", "-n", "200"), 200))
+    section("Our services in the previous boot (end)", tail(run("journalctl", "-b", "-1", "-o", "short", "--no-pager",
+                                                                "-u", "phonectl-*", "-n", "60"), 60))
+    section("Warnings and errors of other services", tail(run("journalctl", "-b", "-p", "warning", "-o",
+                                                              "short-monotonic", "--no-pager", "-n", "120",
+                                                              "_TRANSPORT=journal", "+", "_TRANSPORT=stdout", "+",
+                                                              "_TRANSPORT=syslog"), 120))
+    section("Kernel: warnings and errors", tail(run("journalctl", "-k", "-b", "-p", "warning", "-o", "short-monotonic",
+                                                    "--no-pager"), 250))
+    section("Kernel: last 150 lines", tail(run("journalctl", "-k", "-b", "-o", "short-monotonic", "--no-pager"), 150))
+    return c, "\n".join(out) + "\n"
+
+
+def tail(text, n):
+    lines = text.split("\n")
+    return "\n".join(lines[-n:])
+
+
+def interrupts(n=12):
+    up = float(read("/proc/uptime", "1").split()[0])
+    rows = []
+    for line in read("/proc/interrupts").split("\n")[1:]:
+        w = line.split()
+        cnt = []
+        for x in w[1:]:
+            if not x.isdigit():
+                break
+            cnt.append(int(x))
+        if cnt:
+            rows.append((sum(cnt) / up, w[0] + " " + " ".join(w[len(cnt) + 1:])))
+    return "\n".join(f"{r:8.1f}/s {n_}" for r, n_ in sorted(rows, reverse=True)[:n])
+
+
+def wifi_link():
+    for p in glob.glob("/sys/class/net/*/phy80211"):
+        return run("iw", "dev", os.path.basename(os.path.dirname(p)), "link")
+    return ""
+
+
+# --- watch -------------------------------------------------------------------
+
+def snapshot():
+    s = supplies()
+    b = s.get("qcom-battmgr-bat", {})
+    out = {f"{n}.online": d.get("online") for n, d in s.items() if "online" in d}
+    out.update({"battery.status": b.get("status"), "battery.level": b.get("capacity")})
+    out.update({f"usb.{k}": v for k, v in usb_devices().items()})
+    out.update({f"net.{k}": v for k, v in networks().items()})
+    out.update({f"typec.{k}": v for k, v in typec().items()})
+    for p in glob.glob("/sys/block/sd[g-z]"):
+        out["disk." + os.path.basename(p)] = f"{(number(p + '/size') or 0) >> 21} GiB"
+    return out
+
+
+KEYS = {116: "power", 115: "volume up", 114: "volume down"}
+
+
+def watch(a):
+    lines = []
+    start = time.monotonic()
+
+    def say(text):
+        lines.append(f"{time.strftime('%H:%M:%S')} {time.monotonic() - start:7.1f}  {text}")
+        print(lines[-1], flush=True)
+    fds = {}
+    for p in glob.glob("/sys/class/input/event*"):
+        try:
+            fds[os.open("/dev/input/" + os.path.basename(p), os.O_RDONLY | os.O_NONBLOCK)] = read(p + "/device/name")
+        except OSError:
+            pass
+    kmsg = subprocess.Popen(["journalctl", "-kf", "-n", "0", "-o", "cat"], stdout=subprocess.PIPE, text=True)
+    os.set_blocking(kmsg.stdout.fileno(), False)
+    old = snapshot()
+    say("recording; do the test now, end with Ctrl+C")
+    for k, v in old.items():
+        say(f"start {k} = {v}")
+    event = struct.Struct("llHHi")
+    next_flow = 0.0
+    try:
+        while time.monotonic() - start < a.minutes * 60:
+            r, _, _ = select.select([*fds, kmsg.stdout], [], [], 0.5)
+            for fd in r:
+                if fd is kmsg.stdout:
+                    for line in kmsg.stdout.read().splitlines():
+                        say("kernel " + line)
+                    continue
+                try:
+                    data = os.read(fd, event.size * 32)
+                except OSError:
+                    fds.pop(fd, None)
+                    continue
+                for off in range(0, len(data) - event.size + 1, event.size):
+                    _, _, typ, code, val = event.unpack_from(data, off)
+                    if typ == 1 and code in KEYS:       # never records what is typed on a keyboard
+                        say(f"button {KEYS[code]} {'pressed' if val else 'released'}")
+            new = snapshot()
+            for k in sorted({*old, *new}):
+                if old.get(k) != new.get(k):
+                    say(f"{k}: {old.get(k)} -> {new.get(k)}")
+            old = new
+            if time.monotonic() >= next_flow:
+                next_flow = time.monotonic() + 10
+                s = supplies()
+                b, u = s.get("qcom-battmgr-bat", {}), s.get("qcom-battmgr-usb", {})
+                say(f"flow battery {b.get('current_now')} uA {b.get('voltage_now')} uV, input {u.get('voltage_now')} uV "
+                    f"limit {u.get('input_current_limit')} uA")
+    except KeyboardInterrupt:
+        pass
+    finally:
+        kmsg.kill()
+        kmsg.wait()
+    return "\n".join([f"# {device.MODEL} home server: recorded test", "```", *lines, "```", ""])
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("mode", nargs="?", choices=("report", "watch"), default="report")
+    p.add_argument("--stress", type=int, default=0, metavar="SECONDS")
+    p.add_argument("--minutes", type=float, default=15, help="length of 'watch' (default 15)")
+    p.add_argument("-o", "--output", help="file name, - for the terminal")
+    a = p.parse_args()
+    if os.geteuid():
+        print("note: without sudo some parts stay empty", file=sys.stderr)
+    redact = Redactor()
+    c = []
+    if a.mode == "watch":
+        text = watch(a)
+    else:
+        c, text = report(a)
+    text = redact(text)
+    if a.output == "-":
+        print(text)
+        return 0
+    name = a.output or f"phonectl-{'test' if a.mode == 'watch' else 'report'}-{time.strftime('%Y%m%d-%H%M%S')}.md"
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    if os.environ.get("SUDO_UID") and not a.output:
+        os.chown(name, int(os.environ["SUDO_UID"]), int(os.environ["SUDO_GID"]))
+    for n, r, d in c:
+        if r != "PASS":
+            print(f"{r} {n}: {redact(' '.join(str(d).split())[:160])}")
+    if c:
+        print(f"{sum(r == 'PASS' for _, r, _ in c)} of {len(c)} checks passed")
+    print("saved: " + os.path.abspath(name))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

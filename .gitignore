@@ -1,5 +1,4 @@
 # Private device backups and local secrets
-/device-backups/
 *.img
 *.img.gz
 *.simg
@@ -10,8 +9,8 @@
 /build/
 /release/
 /docs/*.html
-cupid-server-*.zip
-cupid-installer.pyz
+phonectl-server-*.zip
+phonectl-installer.pyz
 *.deb
 
 # Python development and tests

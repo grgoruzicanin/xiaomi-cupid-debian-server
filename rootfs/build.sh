@@ -10,8 +10,8 @@ work=$(cd "$1" && pwd)
 SOURCE_DATE_EPOCH=$(date -u -d "${UBUNTU_SNAPSHOT:0:8}" +%s)
 export SOURCE_DATE_EPOCH
 export PYTHONPATH=$top/src PYTHONDONTWRITEBYTECODE=1 LC_ALL=C.UTF-8
-version=$(python3 -c 'import cupid; print(cupid.VERSION)')
-krel=$KERNEL_VERSION-$KERNEL_PKGREV-cupid-server
+version=$(python3 -c 'import phonectl; print(phonectl.VERSION)')
+krel=$KERNEL_VERSION-$KERNEL_PKGREV-phonectl-server
 mirror=https://snapshot.ubuntu.com/ubuntu/$UBUNTU_SNAPSHOT
 tmp=$(mktemp -d "${work:?}/image.XXXXXX")
 trap 'rm -r --one-file-system -- "${tmp:?}"' EXIT
@@ -21,7 +21,7 @@ mkdir -p "$tmp/top/@home" "$tmp/top/@srv" "$out"
 
 packages=$(grep -v '^#' "$top/rootfs/packages.list" | grep . | paste -sd,)
 debs=()
-for p in "linux-image-${krel}_" cupid-firmware_ cupid-server_; do
+for p in "linux-image-${krel}_" phonectl-firmware_ phonectl-server_; do
 	f=$(ls "$work"/debs/"$p"*.deb)
 	[ "$(wc -l <<<"$f")" = 1 ] || { echo "need exactly one $p*.deb" >&2; exit 1; }
 	debs+=("$f")
@@ -50,7 +50,7 @@ mmdebstrap --mode=root --variant=essential --architectures=arm64 --components=ma
 echo "== boot images"
 python3 - "$root" "$krel" "$out" <<'PY'
 import sys
-from cupid import bootimg, update
+from phonectl import bootimg, update
 root, krel, out = sys.argv[1:]
 img = update.make_image(krel, root)
 open(out + "/boot.img", "wb").write(img)
@@ -58,7 +58,7 @@ p = bootimg.parse(img)
 print("boot.img", len(img) >> 20, "MiB:", p["cmdline"])
 dtb = p["dtb"]
 # The same kernel and initramfs, but it only checks the hardware
-val = bootimg.build(p["kernel"][:-len(dtb)], p["ramdisk"], dtb, p["cmdline"].replace("cupid.image=", "cupid.validate cupid.image=check."))
+val = bootimg.build(p["kernel"][:-len(dtb)], p["ramdisk"], dtb, p["cmdline"].replace("phonectl.image=", "phonectl.validate phonectl.image=check."))
 open(out + "/validate.img", "wb").write(val)
 with open(root + "/../boot-state", "w") as f:
     f.write(f"active=@a\nimage={bootimg.image_id(p['cmdline'])}\n")
@@ -72,7 +72,7 @@ tar --numeric-owner --xattrs --xattrs-include='*' --sort=name -C "$root" -cf - .
 echo "== disk image"
 rm -f "$tmp/userdata.img"
 truncate -s 6G "$tmp/userdata.img"
-mkfs.btrfs -q -L cupid -U 6375706d-6964-4c12-8450-000000000001 --rootdir "$tmp/top" \
+mkfs.btrfs -q -L phonectl -U 6375706d-6964-4c12-8450-000000000001 --rootdir "$tmp/top" \
 	--subvol rw:@a --subvol rw:@home --subvol rw:@srv --compress zstd:9 --shrink -m single -d single "$tmp/userdata.img"
 btrfs check --readonly "$tmp/userdata.img" >/dev/null
 python3 "$top/tools/mksparse.py" "$tmp/userdata.img" "$out/userdata.simg"

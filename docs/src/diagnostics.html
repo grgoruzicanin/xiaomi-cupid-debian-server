@@ -1,16 +1,16 @@
 <h1>Tests and reports</h1>
-<p class="lead"><code>cupid-diag</code> tests the hardware and writes one text file you can give to somebody, or to a coding assistant.</p>
+<p class="lead"><code>phonectl-diag</code> tests the hardware and writes one text file you can give to somebody, or to a coding assistant.</p>
 <h2 id="report">Create a report</h2>
-<pre><code>sudo cupid-diag</code></pre>
-<p>It only reads. The report is saved in the current folder as <code>cupid-report-….md</code>. Copy it to your computer:</p>
-<pre><code>scp 'admin@home-server.local:cupid-report-*.md' .</code></pre>
+<pre><code>sudo phonectl-diag</code></pre>
+<p>It only reads. The report is saved in the current folder as <code>phonectl-report-….md</code>. Copy it to your computer:</p>
+<pre><code>scp 'admin@home-server.local:phonectl-report-*.md' .</code></pre>
 <p>Host name, user names, Wi-Fi name, passwords, keys, MAC and public IP addresses, serial number, IMEI and SIM numbers are replaced by placeholders. Read through the file before you publish it anyway.</p>
 <p>With a load test of two minutes, to see temperatures and throttling:</p>
-<pre><code>sudo cupid-diag --stress 120</code></pre>
+<pre><code>sudo phonectl-diag --stress 120</code></pre>
 <h2 id="watch">Record a test</h2>
 <p>For everything you have to do by hand, start the recorder first. It notes button presses, power, USB devices, network changes and kernel messages with the time.</p>
-<pre><code>sudo cupid-diag watch</code></pre>
-<p>Do the test, end with <kbd>Ctrl</kbd>+<kbd>C</kbd>, and copy the file <code>cupid-test-….md</code>.</p>
+<pre><code>sudo phonectl-diag watch</code></pre>
+<p>Do the test, end with <kbd>Ctrl</kbd>+<kbd>C</kbd>, and copy the file <code>phonectl-test-….md</code>.</p>
 <h2 id="physical">Tests that need your hands</h2>
 <p>Log in over Wi-Fi for these, not over the cable. The battery should be above 40 %.</p>
 <h3>Buttons and display</h3>
@@ -23,7 +23,7 @@
 <ol>
 <li>Pull the cable. The display counts down. Connect it after 20 seconds: the countdown ends and the server keeps running.</li>
 <li>Pull it again and leave it. After 60 seconds the phone shuts down.</li>
-<li>Connect the cable: the phone starts by itself. Log in, then check <code>journalctl -b -1 -u cupid-powerd -n 20</code>.</li>
+<li>Connect the cable: the phone starts by itself. Log in, then check <code>journalctl -b -1 -u phonectl-powerd -n 20</code>.</li>
 <li>Pull the cable, and connect it again while “SHUTTING DOWN” is visible: the phone restarts.</li>
 </ol>
 <h3>Off means off</h3>
@@ -34,7 +34,7 @@
 </ol>
 <h3>Dock</h3>
 <ol>
-<li>Start <code>sudo cupid-diag watch</code>.</li>
+<li>Start <code>sudo phonectl-diag watch</code>.</li>
 <li>Connect the dock <b>with its power supply plugged in</b>. Wait 20 seconds. Plug in, one after the other: network cable, USB stick, SD card, keyboard.</li>
 <li>End the recording. <code>lsusb</code>, <code>nmcli device</code> and <code>lsblk</code> show what works.</li>
 </ol>
@@ -46,7 +46,7 @@
 <li>Turn Wi-Fi off for a minute, from a login over the cable: <code>nmcli radio wifi off; ping -c 5 ubuntu.com; nmcli radio wifi on</code>.</li>
 </ol>
 <h2 id="logs">Look for yourself</h2>
-<pre><code>journalctl -b -u 'cupid-*'          # our services since the start
-journalctl -b -1 -u 'cupid-*'       # and before the last restart
+<pre><code>journalctl -b -u 'phonectl-*'          # our services since the start
+journalctl -b -1 -u 'phonectl-*'       # and before the last restart
 journalctl -b -p warning            # everything unusual
 systemctl --failed</code></pre>

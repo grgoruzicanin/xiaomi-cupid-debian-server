@@ -1,0 +1,164 @@
+# initramfs-tools boot script, selected with boot=phonectl
+. /usr/lib/phonectl/phonectl-select.sh
+
+PHONECTL_TOP=/run/phonectl-top
+PHONECTL_DEV=/dev/disk/by-partlabel/userdata
+W=/www # not below /run: programs cannot be started from there
+
+arg() { # value of a kernel parameter
+	sed -n "s/^\(.* \)\?$1=\([^ ]*\).*/\2/p" /proc/cmdline
+}
+
+flag() { grep -qE "(^| )$1( |\$)" /proc/cmdline; }
+
+screen() { # title and lines on the display
+	title=$1
+	shift
+	{
+		printf '\033[2J\033[H\n \033[1;33m%s\033[0m\n\n' "$title" # clear of the round corners
+		printf ' %s\n' "$@"
+	} >/dev/tty1 2>/dev/null
+	echo "phonectl: $title: $1" >/dev/kmsg
+}
+
+volume_keys_held() {
+	up=n down=n
+	for d in /sys/class/input/event*; do
+		n=/dev/input/${d##*/}
+		case "$(cat "$d/device/name" 2>/dev/null)" in
+		gpio-keys) evtest --query "$n" EV_KEY KEY_VOLUMEUP; [ $? -eq 10 ] && up=y ;;
+		pmic_resin) evtest --query "$n" EV_KEY KEY_VOLUMEDOWN; [ $? -eq 10 ] && down=y ;;
+		esac
+	done
+	[ $up$down = yy ]
+}
+
+wait_for_disk() {
+	i=0
+	while [ ! -b "$(readlink -f $PHONECTL_DEV)" ]; do
+		[ $i -lt 100 ] || return 1
+		i=$((i + 1))
+		udevadm settle -t 1
+		sleep 0.2
+	done
+}
+
+to_fastboot() {
+	sync
+	umount $PHONECTL_TOP 2>/dev/null
+	/usr/bin/reboot-to bootloader
+	sleep 10
+	reboot -f
+}
+
+web_server() { # for the installer, over the cable only: kernel log, restart into fastboot
+	mkdir -p $W/cgi-bin
+	cat >$W/cgi-bin/fastboot <<-'EOF'
+		#!/bin/sh
+		printf 'Content-Type: text/plain\r\n\r\nok\n'
+		(sleep 1; /usr/bin/reboot-to bootloader) >/dev/null 2>&1 </dev/null &
+	EOF
+	chmod 755 $W/cgi-bin/fastboot
+	dmesg >$W/dmesg.txt
+	busybox-static httpd -p 172.16.42.1:80 -h $W
+}
+
+rescue() { # reason
+	dmesg -n 1
+	reason=$1
+	setfont -d -C /dev/tty1 /usr/share/consolefonts/rescue.psf.gz 2>/dev/null
+	err=
+	err=$(usb-net start 2>&1) || true
+	web_server
+	mkdir -p /run/rescue /rescue/.ssh
+	chmod 700 /rescue /rescue/.ssh
+	login=
+	# The keys are kept outside the file system: see seed.py, pack()
+	if head=$(dd if=$PHONECTL_DEV bs=512 count=1 2>/dev/null | tr -d '\0' | head -n1); then
+		set -- $head
+		if [ "$1" = PHONECTLSEED1 ] && [ "$2" -gt 0 ] 2>/dev/null; then
+			dd if=$PHONECTL_DEV bs=512 skip=1 count=$(($2 / 512)) of=/run/rescue/keys.tar 2>/dev/null
+			if [ "$(sha256sum </run/rescue/keys.tar | cut -d' ' -f1)" = "$3" ]; then
+				tar -xf /run/rescue/keys.tar -C /run/rescue
+			fi
+		fi
+	fi
+	only_keys=-s
+	[ ! -s /run/rescue/authorized_keys ] || login="SSH key"
+	if [ -s /run/rescue/shadow ]; then # password login was allowed in the installer
+		(umask 077; cat /run/rescue/shadow >/etc/shadow)
+		only_keys=
+		login="${login:+$login or }password"
+	fi
+	if [ -n "$login" ] && [ -s /run/rescue/host_key ]; then
+		cat /run/rescue/authorized_keys >/rescue/.ssh/authorized_keys
+		chmod 600 /rescue/.ssh/authorized_keys /run/rescue/host_key
+		ip link set lo up
+		dropbear -E $only_keys -j -k -r /run/rescue/host_key -p 172.16.42.1:22 2>/run/rescue/dropbear.log || login=
+	fi
+	[ -s /run/rescue/host_key ] || login=
+	if [ -n "$login" ]; then
+		screen "RESCUE SYSTEM" "$reason" "" "1. Connect the USB cable to a" "   computer." "2. Run:" "" \
+			"   ssh root@172.16.42.1" "   Login: $login" "" "Commands there:" " phonectl-mount      open the disk" \
+			" reboot-to bootloader" "                  USB installation" " reboot -f" "" "$err" "" \
+			"Restarts by itself after" "10 minutes without a login."
+	else
+		screen "RESCUE SYSTEM" "$reason" "" "No login is stored on this" "phone. Install it again over" \
+			"USB: connect the cable and start" "the installer on a computer." "" \
+			"If it does not find the phone," "hold Volume down and Power until" "FASTBOOT shows." "" \
+			"$err" "" "Restarts by itself after" "10 minutes."
+	fi
+	idle=0
+	while [ $idle -lt 60 ]; do
+		sleep 10
+		idle=$((idle + 1))
+		if pidof dropbear | grep -q ' '; then idle=0; fi # more than the listener: someone is logged in
+	done
+	sync
+	reboot -f
+}
+
+mountroot() {
+	dmesg -n 3 # the bootloader appends loglevel=6 to our command line
+	wait_for_disk || no_disk=y
+	if flag phonectl.validate; then
+		. /usr/lib/phonectl/phonectl-validate.sh
+		validate
+	fi
+	[ -z "$no_disk" ] || rescue "The internal storage was not found."
+	if flag phonectl.rescue; then rescue "Requested by the boot image."; fi
+	if volume_keys_held; then rescue "Both volume buttons were held."; fi
+
+	modprobe -q btrfs
+	mkdir -p $PHONECTL_TOP
+	i=0
+	until mount -t btrfs -o subvolid=5,noatime $PHONECTL_DEV $PHONECTL_TOP; do
+		i=$((i + 1))
+		[ $i -lt 3 ] || rescue "The file system cannot be mounted."
+		sleep 1
+	done
+	if [ -e $PHONECTL_TOP/rescue-once ]; then
+		rm -f $PHONECTL_TOP/rescue-once
+		umount $PHONECTL_TOP
+		rescue "Requested by the system."
+	fi
+	case "$(arg androidboot.slot_suffix)" in
+	_b) cur=b alt=a ;;
+	*) cur=a alt=b ;;
+	esac
+	PHONECTL_BOOT_CUR=/dev/disk/by-partlabel/boot_$cur
+	PHONECTL_BOOT_ALT=/dev/disk/by-partlabel/boot_$alt
+	select_root "$(arg phonectl.image)"
+	umount $PHONECTL_TOP
+	if [ $PHONECTL_ACTION = reboot ]; then
+		sync
+		reboot -f
+	fi
+	mount -t btrfs -o "subvol=$PHONECTL_ROOT,noatime,compress=zstd:1,discard=async" $PHONECTL_DEV "$rootmnt" ||
+		rescue "System $PHONECTL_ROOT cannot be mounted."
+	[ -x "$rootmnt/usr/lib/systemd/systemd" ] || { umount "$rootmnt"; rescue "System $PHONECTL_ROOT is incomplete."; }
+}
+
+mount_top() { :; }
+mount_premount() { :; }
+mount_bottom() { :; }

@@ -1,0 +1,30 @@
+#!/bin/sh
+# Adds the boot script's tools: rescue login, USB network, display text, buttons
+[ "$1" = prereqs ] && exit 0
+. /usr/share/initramfs-tools/hook-functions
+set -e
+mkdir -p "$DESTDIR/usr/lib/phonectl" "$DESTDIR/etc" "$DESTDIR/usr/share/consolefonts" "$DESTDIR/mnt"
+cp /usr/share/phonectl/initramfs/phonectl-select.sh /usr/share/phonectl/initramfs/phonectl-validate.sh "$DESTDIR/usr/lib/phonectl/"
+/usr/bin/python3 -c 'from phonectl import device; print(device.COMPATIBLE, device.SOC_ID, device.SOC)' \
+	>"$DESTDIR/usr/lib/phonectl/device"
+copy_exec /usr/lib/phonectl/usb-net /usr/bin/usb-net
+copy_exec /usr/share/phonectl/initramfs/phonectl-mount /usr/bin/phonectl-mount
+copy_exec /usr/lib/klibc/bin/reboot /usr/bin/reboot-to
+# The complete busybox under its own name: a later hook installs a smaller one
+# as "busybox", without head, dd options, DHCP and HTTP server.
+copy_exec /usr/bin/busybox /usr/bin/busybox-static
+for a in $(/usr/bin/busybox --list); do
+	[ -e "$DESTDIR/usr/bin/$a" ] || [ -e "$DESTDIR/usr/sbin/$a" ] || ln -s busybox-static "$DESTDIR/usr/bin/$a"
+done
+copy_exec /usr/sbin/dropbear
+copy_exec /usr/bin/evtest
+copy_exec /usr/bin/btrfs
+copy_exec /usr/bin/setfont
+cp /usr/share/consolefonts/Uni2-TerminusBold32x16.psf.gz "$DESTDIR/usr/share/consolefonts/rescue.psf.gz"
+for l in /usr/lib/aarch64-linux-gnu/libnss_files.so.2 /usr/lib/aarch64-linux-gnu/libnss_compat.so.2; do
+	[ ! -e "$l" ] || copy_exec "$l"
+done
+echo 'root:x:0:0:root:/rescue:/bin/sh' >"$DESTDIR/etc/passwd"
+echo 'root:x:0:' >"$DESTDIR/etc/group"
+printf 'passwd: files\nshadow: files\n' >"$DESTDIR/etc/nsswitch.conf"
+echo '/bin/sh' >"$DESTDIR/etc/shells"

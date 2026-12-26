@@ -1,0 +1,12 @@
+[Unit]
+Description=Give the modem its calibration files (read-only copy)
+ConditionPathExists=!/var/lib/tqftpserv/readwrite_ready
+Before=tqftpserv.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/phonectl/modem-data
+
+[Install]
+WantedBy=multi-user.target

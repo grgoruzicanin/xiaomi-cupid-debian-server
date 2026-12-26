@@ -1,0 +1,16 @@
+[Unit]
+Description=Remember that this shutdown was intended
+DefaultDependencies=no
+After=phonectl-powerd.service phonectl-panel.service
+Before=umount.target systemd-poweroff.service systemd-halt.service
+RequiresMountsFor=/var/lib/phonectl
+# not for reboots; a reason from phonectl-powerd (power loss, heat) stays
+ConditionPathExists=!/run/phonectl/shutdown-reason
+ConditionPathExists=!/run/phonectl/standby.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m phonectl.standby --remember
+
+[Install]
+WantedBy=poweroff.target halt.target
