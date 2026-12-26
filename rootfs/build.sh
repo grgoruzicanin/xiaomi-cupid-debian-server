@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the system from Ubuntu packages and packs the release.
 # usage: sudo rootfs/build.sh WORKDIR   (needs WORKDIR/debs from the kernel and
-# package builds; an arm64 machine, or x86 with qemu-user-static)
+# package builds; an arm64 machine, or x86 with qemu-user-binfmt)
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 top=$(cd "$(dirname "$0")/.." && pwd)
