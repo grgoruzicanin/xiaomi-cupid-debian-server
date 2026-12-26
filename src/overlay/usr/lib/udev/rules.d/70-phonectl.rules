@@ -2,3 +2,5 @@
 ACTION=="add", SUBSYSTEM=="bluetooth", KERNEL=="hci[0-9]*", SUBSYSTEMS=="serial", TAG+="systemd", ENV{SYSTEMD_WANTS}+="phonectl-bluetooth-address@%n.service"
 # Hardware video codec for members of "video"
 SUBSYSTEM=="video4linux", KERNEL=="video[0-9]*", GROUP="video", MODE="0660"
+# Check the USB network after a new cable attachment, not after each role event.
+ACTION=="add", SUBSYSTEM=="typec", KERNEL=="port0-partner", RUN+="/usr/bin/python3 -m phonectl.usb_reconnect"
