@@ -31,7 +31,7 @@ an automated test (`tests/`). Everything else is listed under "Not tested".
 | Maintenance mode by itself after 5 minutes without network | Phone |
 | Rescue system with SSH login over USB | Phone: with a key and with the password; disk opened, files read |
 | Wi-Fi | Phone: 5 GHz, about 630 Mbit/s |
-| USB-C dock and Ethernet | Phone: mounted drives while charging through a Dell WD19TB. A standalone ASIX AX88179 adapter connected by DHCP and took priority over Wi-Fi, which took over when unplugged. |
+| USB-C dock and Ethernet | Phone: charged through a powered Dell WD19TB while detecting a Verbatim flash drive on the front USB-A port and reaching the internet through a UGREEN ASIX AX88179A adapter on the rear Thunderbolt port. Ethernet connected by DHCP and took priority over Wi-Fi. Also mounted drives while charging and verified Wi-Fi took over when a directly connected ASIX AX88179 adapter was unplugged. |
 | Bluetooth | Phone: BLE data transfer, tethering after a restart without re-pairing, stereo playback and reception plus headset microphone with PulseAudio |
 | Hardware video | Phone: H.264 decoding identical to software, H.264 and HEVC encoding, four 1080p jobs in parallel |
 | Docker | Phone: containers with limits, port forwarding, access from the network; removed again |
