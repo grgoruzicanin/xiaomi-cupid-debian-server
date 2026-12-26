@@ -33,7 +33,9 @@ class Daemon:
         self.cfg = cfg
         self.clock = clock
         self.charge = ChargeControl(cfg)
-        self.power = PowerGuard(cfg)
+        # /run survives daemon restarts but not a new boot.
+        previous = state.get(state.RUN, "power.json")
+        self.power = PowerGuard(cfg, armed=previous.get("armed", False), lost_at=previous.get("lost_at"))
         self.heat = ThermalGuard(cfg)
         self.shutdown = shutdown or self.poweroff
         self.policies = hw.cpu_policies()
@@ -44,6 +46,14 @@ class Daemon:
         self.external = None
         self.backstop = None
 
+    def firmware_ready(self):
+        external = hw.battery()["external"]
+        if external:
+            # Power may disappear before the first tick. A reconnect also
+            # cancels any countdown restored after a daemon restart.
+            self.power.connected()
+        return external is not None
+
     def tick(self):
         """One round. Returns the seconds to wait before the next one."""
         now = self.clock()
@@ -52,7 +62,7 @@ class Daemon:
         b, temps = hw.battery(), hw.temperatures()
 
         if b["external"] is not None and b["external"] != self.external:
-            if self.external is not None or not b["external"]:
+            if self.external is not None or (self.power.armed and not b["external"]):
                 log(f"external power {'connected' if b['external'] else 'lost'} at {b['soc']} %")
             self.external = b["external"]
             self.charge.refresh()
@@ -88,6 +98,7 @@ class Daemon:
         state.put(state.RUN, "power.json", {
             "mode": self.charge.mode, "limit_ma": self.charge.sent, "battery": b, "temps": temps,
             "throttle": round(self.level, 2), "stopping": self.stopping,
+            "armed": self.power.armed, "lost_at": self.power.lost_at,
             "shutdown_in": None if left is None else int(left)})
         if self.charge.mode in (CHARGE, FIRMWARE) and self.level == 0:
             return 4.0
@@ -125,7 +136,7 @@ def main():
     stop = False
     # The charger firmware needs a few seconds after boot
     for _ in range(60):
-        if hw.battery()["external"] is not None:
+        if d.firmware_ready():
             break
         notify("STATUS=waiting for the battery firmware")
         got = signal.sigtimedwait(signals, 1)

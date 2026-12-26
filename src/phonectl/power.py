@@ -91,10 +91,15 @@ class ChargeControl:
 class PowerGuard:
     """Decides when to shut down. step() returns None or a reason."""
 
-    def __init__(self, cfg):
+    def __init__(self, cfg, *, armed=False, lost_at=None):
         self.cfg = cfg
-        self.lost_at = None
+        self.armed = armed
+        self.lost_at = lost_at
         self.low = 0
+
+    def connected(self):
+        self.armed = True
+        self.lost_at = None
 
     def step(self, b, now):
         cfg, ext = self.cfg, b["external"]
@@ -112,9 +117,10 @@ class PowerGuard:
         if ext is None:             # firmware silent: keep a running timer
             return self._expired(now)
         if ext:
-            self.lost_at = None
+            self.connected()
             return None
-        if self.lost_at is None:
+        # Starting on battery is not a power failure.
+        if self.armed and self.lost_at is None:
             self.lost_at = now
         return self._expired(now)
 

@@ -116,6 +116,7 @@ def reading(**kw):
 def test_shutdown_after_delay_and_cancel(cfg):
     g = PowerGuard(cfg)
     off = reading(external=False, current_ma=-400)
+    assert g.step(reading(), 0) is None
     assert g.step(off, 100) is None and g.remaining(130) == 30
     assert g.step(off, 159.9) is None
     assert g.step(reading(), 159.95) is None and g.remaining(160) is None      # power came back
@@ -125,7 +126,11 @@ def test_shutdown_after_delay_and_cancel(cfg):
 
 def test_delay_zero_is_immediate(cfg):
     cfg["power.shutdown_delay"] = 0
-    assert PowerGuard(cfg).step(reading(external=False, current_ma=-400), 5) == "power-loss"
+    g = PowerGuard(cfg)
+    off = reading(external=False, current_ma=-400)
+    assert g.step(off, 0) is None
+    assert g.step(reading(), 2) is None
+    assert g.step(off, 5) == "power-loss"
 
 
 def test_empty_battery_beats_the_timer(cfg):
@@ -156,6 +161,7 @@ def test_single_bad_reading_is_ignored(cfg):
 
 def test_silent_firmware_keeps_the_timer(cfg):
     g = PowerGuard(cfg)
+    g.step(reading(), 0)
     g.step(reading(external=False, current_ma=-300), 0)
     gone = dict.fromkeys(reading(), None)
     assert g.step(gone, 30) is None

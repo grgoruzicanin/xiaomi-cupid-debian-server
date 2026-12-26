@@ -91,6 +91,53 @@ def test_backstop_is_off_when_charging_beyond_it(phone, r):
     assert phone.night() == 0
 
 
+def test_battery_boot_then_power_loss(phone, r):
+    phone.usb["online"] = 0
+    phone.save()
+    assert r.d.firmware_ready()
+    r.run(90)
+    assert state.get(state.RUN, "power.json")["shutdown_in"] is None
+    assert not r.reasons
+    phone.usb["online"] = 1
+    r.run(10)
+    phone.usb["online"] = 0
+    r.run(30)
+    r.d = powerd.Daemon(r.d.cfg, shutdown=r.reasons.append, clock=lambda: r.t)
+    r.run(36)
+    assert r.reasons == ["power-loss"]
+
+
+def test_power_loss_after_firmware_ready_before_first_tick(phone, r):
+    assert r.d.firmware_ready()
+    phone.usb["online"] = 0
+    r.run(66)
+    assert r.reasons == ["power-loss"]
+
+
+def test_reconnect_during_firmware_wait_resets_countdown(phone, r):
+    r.run(10)
+    phone.usb["online"] = 0
+    r.run(30)
+    r.d = powerd.Daemon(r.d.cfg, shutdown=r.reasons.append, clock=lambda: r.t)
+    phone.usb["online"] = 1
+    phone.save()
+    assert r.d.firmware_ready()
+    phone.usb["online"] = 0
+    r.run(1)
+    assert state.get(state.RUN, "power.json")["shutdown_in"] == 60
+
+
+def test_power_loss_before_first_tick_after_restart(phone, r):
+    r.run(10)
+    r.d = powerd.Daemon(r.d.cfg, shutdown=r.reasons.append, clock=lambda: r.t)
+    phone.usb["online"] = 0
+    r.run(1)
+    assert state.get(state.RUN, "power.json")["shutdown_in"] == 60
+    assert not r.reasons
+    r.run(66)
+    assert r.reasons == ["power-loss"]
+
+
 def test_power_loss_and_return(phone, r):
     r.run(10)
     phone.usb["online"] = 0
