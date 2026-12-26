@@ -354,12 +354,39 @@ def report(a):
     section("Kernel: warnings and errors", tail(run("journalctl", "-k", "-b", "-p", "warning", "-o", "short-monotonic",
                                                     "--no-pager"), 250))
     section("Kernel: last 150 lines", tail(run("journalctl", "-k", "-b", "-o", "short-monotonic", "--no-pager"), 150))
+    section("Saved kernel crashes (may be from older boots)", crash_records())
     return c, "\n".join(out) + "\n"
 
 
 def tail(text, n):
     lines = text.split("\n")
     return "\n".join(lines[-n:])
+
+
+def crash_records(live="/sys/fs/pstore", archive="/var/lib/systemd/pstore"):
+    """systemd-pstore normally moves ramoops files out of sysfs at boot."""
+    records = []
+    for directory in (live, archive):
+        # Only the two kernel dump slots, never userspace pmsg or the full console.
+        for path in sorted(glob.glob(os.path.join(directory, "dmesg-ramoops-[01]"))):
+            try:
+                with open(path, "rb") as f:
+                    limit = 32 * 1024
+                    offset = os.fstat(f.fileno()).st_size - limit
+                    if offset > 0:
+                        # A partial line can lose the prefix needed for redaction.
+                        # Include the preceding byte to keep an exact line boundary.
+                        f.seek(offset - 1)
+                        data = f.read(limit + 1).partition(b"\n")[2]
+                    else:
+                        data = f.read(limit)
+            except OSError:
+                records.append(f"{path}: unreadable")
+                continue
+            if data:
+                text = data.decode("utf-8", errors="replace").strip("\0\n ")
+                records.append(f"{path} (end):\n{tail(text, 150)}")
+    return "\n".join(records) or "No saved kernel crash records found."
 
 
 def interrupts(n=12):

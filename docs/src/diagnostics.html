@@ -5,6 +5,7 @@
 <p>It only reads. The report is saved in the current folder as <code>phonectl-report-….md</code>. Copy it to your computer:</p>
 <pre><code>scp 'admin@home-server.local:phonectl-report-*.md' .</code></pre>
 <p>Host name, user names, Wi-Fi name, passwords, keys, MAC and public IP addresses, serial number, IMEI and SIM numbers are replaced by placeholders. Read through the file before you publish it anyway.</p>
+<p>After an unexpected restart, check <strong>Saved kernel crashes</strong>. The report includes the end of kernel panic and oops records from <code>/sys/fs/pstore</code> and <code>/var/lib/systemd/pstore</code>. Records can be older than the last restart. A freeze or power loss may leave no record.</p>
 <p>With a load test of two minutes, to see temperatures and throttling:</p>
 <pre><code>sudo phonectl-diag --stress 120</code></pre>
 <h2 id="watch">Record a test</h2>

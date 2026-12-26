@@ -45,3 +45,31 @@ def test_no_write_access_to_the_system():
     src = open(PATH, encoding="utf-8").read()
     assert src.count("O_WRONLY") == 1 and "O_RDWR" not in src
     assert '"w"' in src and src.count('"w"') == 1
+
+
+def test_saved_crashes(tmp_path):
+    live, archive = tmp_path / "live", tmp_path / "archive"
+    assert "No saved" in diag.crash_records(live, archive)
+    live.mkdir()
+    archive.mkdir()
+    (live / "dmesg-ramoops-0").write_bytes(b"old" + b"x" * 40000 + b"\nOops: \xff password=hidden")
+    (archive / "dmesg-ramoops-1").write_text("first\n" + "line\n" * 160 + "Kernel panic")
+    for name in ("pmsg-ramoops-0", "console-ramoops-0", "dmesg-ramoops-0.enc.z"):
+        (archive / name).write_text("unrelated")
+    result = R(diag.crash_records(live, archive))
+    assert "Oops:" in result and "Kernel panic" in result
+    assert not any(word in result for word in ("old", "first", "hidden", "unrelated"))
+    assert (live / "dmesg-ramoops-0").stat().st_size > 40000
+
+
+@pytest.mark.parametrize("prefix, start, keep_start", [
+    (b"password=", b"hidden\n", False),
+    (b"previous line\n", b"Oops: first complete line\n", True),
+])
+def test_crash_record_byte_boundary(tmp_path, prefix, start, keep_start):
+    end = b"\nKernel panic"
+    window = start.ljust(32768 - len(end), b"x") + end
+    (tmp_path / "dmesg-ramoops-0").write_bytes(prefix + window)
+    result = R(diag.crash_records(tmp_path, tmp_path / "archive"))
+    assert (start.decode().strip() in result) == keep_start
+    assert "Kernel panic" in result
