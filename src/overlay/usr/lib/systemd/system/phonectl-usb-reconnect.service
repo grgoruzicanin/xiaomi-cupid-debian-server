@@ -1,0 +1,6 @@
+[Unit]
+Description=Check the USB data connection after Type-C attachment
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m phonectl.usb_reconnect

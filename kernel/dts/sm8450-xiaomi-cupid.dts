@@ -937,6 +937,19 @@
 	vdda18-supply = <&pm8350c_l1>;
 	vdda33-supply = <&pm8350_l2>;
 
+	/* Xiaomi's cupid-sm8450.dtsi (zeus-s-oss) sets the SNPS PHY
+	 * overrides at 0x6c, 0x70 and 0x74 to 0xa7, 0x0b and 0x14.
+	 * With the defaults a connected high-speed hub can fail port reset.
+	 */
+	qcom,hs-disconnect-bp = <2156>;
+	qcom,squelch-detector-bp = <(-1030)>;
+	qcom,hs-amplitude-bp = <1780>;
+	qcom,pre-emphasis-duration-bp = <20000>;
+	qcom,pre-emphasis-amplitude-bp = <40000>;
+	qcom,hs-rise-fall-time-bp = <5430>;
+	qcom,hs-crossover-voltage-microvolt = <(-31000)>;
+	qcom,hs-output-impedance-micro-ohms = <2600000>;
+
 	status = "okay";
 };
 

@@ -46,8 +46,83 @@ def test_restore_controller_before_rebinding(port):
     assert files == original
 
 
-def test_restore_after_failed_suspend(port, monkeypatch):
-    files, _ = port
+@pytest.fixture
+def dock(port, monkeypatch, tmp_path):
+    files, writes = port
+    files.pop(usb.BIND)
+    files.update({usb.ROLE: "host", usb.PORT + "data_role": "[host] device",
+                  usb.PORT + "power_role": "source [sink]",
+                  f"/sys/class/udc/{usb.UDC}/function": ""})
+    monkeypatch.setattr(hw, "ROOT", str(tmp_path))
+    controller = tmp_path / "sys/bus/platform/devices/a600000.usb/xhci-hcd.1.auto"
+    for n in (1, 2):
+        state = controller / f"usb{n}/{n}-0:1.0/usb{n}-port1/state"
+        state.parent.mkdir(parents=True)
+        state.touch()
+        files["/" + str(state.relative_to(tmp_path))] = "not attached"
+
+    write = hw.write
+
+    def switch(path, value):
+        write(path, value)
+        if path == usb.ROLE and value == "none":
+            files[path] = "device"  # DWC3 default role
+
+    monkeypatch.setattr(hw, "write", switch)
+    return files, writes, controller
+
+
+def test_empty_powered_dock(dock):
+    files, writes, _ = dock
+    original = files.copy()
+    usb.recover()
+    assert writes == [(usb.ROLE, "none"), (usb.DELAY, 0), (usb.CONTROL, "auto"),
+                      (usb.CONTROL, "on"), (usb.DELAY, 3200), (usb.ROLE, "host")]
+    assert files == original
+
+
+@pytest.mark.parametrize("state", ["configured", "addressed", "powered", "suspended", None])
+def test_never_reset_occupied_or_unreadable_port(dock, state):
+    files, writes, _ = dock
+    files[next(p for p in files if p.endswith("usb2-port1/state"))] = state
+    usb.recover()
+    assert not writes
+
+
+def test_hub_arrives_during_grace_period(dock, monkeypatch):
+    _, writes, controller = dock
+
+    def plug_in(seconds):
+        if seconds == 2:
+            (controller / "usb1/1-1").mkdir()
+
+    monkeypatch.setattr(usb.time, "sleep", plug_in)
+    usb.recover()
+    assert not writes
+
+
+def test_skip_source_mode(dock):
+    files, writes, _ = dock
+    files[usb.PORT + "power_role"] = "[source] sink"
+    usb.recover()
+    assert not writes
+
+
+def test_unplug_while_switching(dock, monkeypatch):
+    files, writes, _ = dock
+
+    def unplug(seconds):
+        if writes:
+            files[usb.PORT + "orientation"] = "unknown"
+
+    monkeypatch.setattr(usb.time, "sleep", unplug)
+    usb.recover()
+    assert writes == [(usb.ROLE, "none")]
+
+
+@pytest.mark.parametrize("fixture", ["port", "dock"])
+def test_restore_after_failed_suspend(request, fixture, monkeypatch):
+    files, writes = request.getfixturevalue(fixture)[:2]
     original = files.copy()
     write = hw.write
 
@@ -59,4 +134,5 @@ def test_restore_after_failed_suspend(port, monkeypatch):
     monkeypatch.setattr(hw, "write", fail_suspend)
     with pytest.raises(OSError):
         usb.recover()
+    assert writes[-1] == ((usb.ROLE, "host") if fixture == "dock" else (usb.BIND, usb.UDC))
     assert files == original
