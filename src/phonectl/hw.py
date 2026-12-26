@@ -63,6 +63,15 @@ def battery():
     }
 
 
+def cable():
+    """What is connected: USB power, wireless power, anything in the USB port.
+    None while the charger firmware is not answering."""
+    usb, wls = read_int(USB + "online"), read_int(WLS + "online")
+    if usb is None and wls is None:
+        return None
+    return bool(usb), bool(wls), os.path.exists(ROOT + "/sys/class/typec/port0-partner")
+
+
 def _selected(text):
     for w in text.split():
         if w.startswith("["):

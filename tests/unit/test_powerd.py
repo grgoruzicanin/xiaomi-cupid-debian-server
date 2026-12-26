@@ -1,9 +1,13 @@
 """The daemon and off mode against a copy of the phone's sysfs files."""
 import json
+import os
+import signal
+import time
 
 import pytest
 from phonectl import hw, power, powerd, standby, state
 from phonectl.config import Config
+from phonectl.screen import ALERT, CABLE
 
 
 class Tree:
@@ -61,8 +65,12 @@ def phone(tmp_path, monkeypatch):
 
 class Runner:
     def __init__(self, phone, cfg):
-        self.t, self.reasons, self.phone = 0.0, [], phone
-        self.d = powerd.Daemon(cfg, shutdown=self.reasons.append, clock=lambda: self.t)
+        self.t, self.reasons, self.phone, self.woken, self.kinds = 0.0, [], phone, [], []
+        self.d = powerd.Daemon(cfg, shutdown=self.reasons.append, clock=lambda: self.t, wake=self.wake)
+
+    def wake(self, what):
+        self.kinds.append(what)
+        self.woken.append(state.get(state.RUN, "power.json"))
 
     def run(self, seconds):
         end = self.t + seconds
@@ -153,6 +161,82 @@ def test_power_loss_and_return(phone, r):
     assert r.reasons == ["power-loss"]
     r.run(30)
     assert r.reasons == ["power-loss"]      # asked once
+
+
+def test_cable_changes_wake_the_display(phone, r):
+    r.run(30)
+    assert not r.woken
+    phone.usb["online"] = 0
+    phone.save()
+    assert r.d.replugged()
+    r.run(30)
+    assert [w["shutdown_in"] for w in r.woken] == [60, 50]      # the countdown is there already
+    assert r.kinds == [CABLE, ALERT]
+    phone.usb["online"] = 1
+    r.run(30)
+    assert len(r.woken) == 3 and r.woken[2]["shutdown_in"] is None
+    phone.file("sys/class/typec/port0-partner/uevent", "")  # a device without power of its own
+    r.run(30)
+    assert len(r.woken) == 4
+    phone.usb["online"] = 0
+    r.run(70)
+    assert r.woken[-1]["stopping"] == "power-loss"
+    assert r.kinds == [CABLE, ALERT, CABLE, CABLE, CABLE, ALERT, ALERT]
+
+
+def test_loose_cable_causes_no_alerts(phone, r):
+    phone.bat["capacity"] = 14              # nearly empty too
+    r.run(10)
+    for _ in range(50):
+        for online in (0, 1):
+            phone.usb["online"] = online
+            r.run(4)
+    assert set(r.kinds) == {CABLE} and not r.reasons
+    phone.usb["online"] = 0
+    r.run(30)
+    assert r.kinds.count(ALERT) == 1        # this time it lasts
+
+
+def test_low_battery_wakes_the_display_once(phone, r):
+    phone.usb["online"] = 0
+    phone.bat["capacity"] = 16
+    r.run(20)
+    assert not r.woken
+    phone.bat["capacity"] = 15
+    r.run(60)
+    assert r.kinds == [ALERT] and not r.reasons
+
+
+def test_silent_firmware_is_not_a_cable_change(phone, r):
+    r.run(10)
+    f = phone.root / "sys/class/power_supply/qcom-battmgr-usb/online"
+    f.unlink()
+    assert not r.d.replugged()
+    r.d.tick()
+    phone.save()
+    r.run(10)
+    assert not r.woken
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGIO"), reason="Linux only")
+def test_pause_ends_only_when_the_cable_changed(phone, r):
+    class Events:
+        def relevant(self):
+            return True
+
+    r.run(5)
+    old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGIO})
+    try:
+        os.kill(os.getpid(), signal.SIGIO)
+        t = time.monotonic()
+        assert powerd.pause(r.d, Events(), {signal.SIGHUP}, 0.2) is None and time.monotonic() - t >= 0.2
+        phone.usb["online"] = 0
+        phone.save()
+        os.kill(os.getpid(), signal.SIGIO)
+        t = time.monotonic()
+        assert powerd.pause(r.d, Events(), {signal.SIGHUP}, 5) is None and time.monotonic() - t < 1
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, old)
 
 
 def test_throttle_and_overheat(phone, r):

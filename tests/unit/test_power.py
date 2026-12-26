@@ -159,6 +159,20 @@ def test_single_bad_reading_is_ignored(cfg):
     assert all(g.step(reading(external=False, soc=60, current_ma=-300), t) is None for t in range(1, 20))
 
 
+def test_quick_readings_from_a_loose_cable_are_not_an_empty_battery(cfg):
+    g = PowerGuard(cfg)
+    dip = {"soc": 50, "voltage_mv": 3200, "current_ma": -900}
+    assert [g.step(reading(external=i % 2 == 1, **dip), i * 0.05) for i in range(20)] == [None] * 20
+    assert g.step(reading(external=False, **dip), 3.9) is None
+    assert g.step(reading(external=False, **dip), 4) == "battery-empty"     # it lasts
+
+
+def test_two_slow_readings_are_not_enough(cfg):
+    g = PowerGuard(cfg)
+    low = reading(external=False, soc=5, current_ma=-900)
+    assert [g.step(low, t) for t in (0, 5, 10)] == [None, None, "battery-empty"]
+
+
 def test_silent_firmware_keeps_the_timer(cfg):
     g = PowerGuard(cfg)
     g.step(reading(), 0)

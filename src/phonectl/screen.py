@@ -1,9 +1,10 @@
 """The phone's display: text console on tty1, backlight and panel power."""
 import os
+import socket
 import struct
 import subprocess
 
-from . import hw
+from . import hw, state
 
 try:
     import fcntl
@@ -14,7 +15,28 @@ except ImportError:             # only when the tests run on Windows
 FONT = "Uni2-TerminusBold32x16"         # doubled to 32x64 pixels: about 33 x 37 characters
 TIOCGWINSZ = 0x5413
 MARGIN = 1
+CABLE, ALERT = b"cable", b"alert"       # messages of wake(); the panel limits how often CABLE works
 DIMMEST = 10        # %, below that the display looks as if it were off
+
+
+def listen():
+    """The panel's end of wake()."""
+    path = os.path.join(state.RUN, "panel")
+    os.makedirs(state.RUN, exist_ok=True)
+    if os.path.lexists(path):
+        os.unlink(path)
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK)
+    s.bind(path)
+    return s
+
+
+def wake(what):
+    """Something happened that is worth a look: CABLE or ALERT. Never blocks, never fails."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK) as s:
+        try:
+            s.sendto(what, os.path.join(state.RUN, "panel"))
+        except OSError:
+            pass                    # no panel running
 
 
 class Screen:

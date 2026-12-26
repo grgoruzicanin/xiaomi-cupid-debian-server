@@ -11,7 +11,15 @@
 <tr><td><kbd>Volume down</kbd> + <kbd>Power</kbd>, hold</td><td colspan="2">Fastboot mode, for installation over USB. Press <kbd>Volume down</kbd> first and keep holding both for about 15 seconds, until <b>FASTBOOT</b> appears. This is part of the phone and cannot be changed; the server ignores the combination.</td></tr>
 </table></div>
 <h2 id="display">Display</h2>
-<p>The screen shows battery, charging state, temperatures, load, storage, network addresses and uptime. It turns off after 60 seconds. It is for reading only; nobody can log in or type there.</p>
+<p>The screen shows battery, charging state, temperatures, load, storage, network addresses and uptime. It turns off after 60 seconds (<code>display.timeout</code>). It is for reading only; nobody can log in or type there.</p>
+<p>Besides the buttons, these turn it on for the same time:</p>
+<ul>
+<li>a charger, cable or USB device is connected to or removed from the phone, or a wireless charger;</li>
+<li>external power has been gone for 10 seconds and the shutdown countdown is running, or the battery is nearly empty;</li>
+<li>the server shuts down because of power loss, an empty battery or heat;</li>
+<li>maintenance mode starts or ends.</li>
+</ul>
+<p>In off mode a cable change shows the battery level for 10 seconds. After 20 cable changes within an hour, for example from a loose cable, further changes no longer turn the display on until a button is pressed or the hour has passed. The other events in this list always do.</p>
 <h2 id="phonectl">The <code>phonectl</code> command</h2>
 <div class="table"><table>
 <tr><td><code>phonectl status</code></td><td>The status screen in your terminal; <code>--json</code> for scripts</td></tr>

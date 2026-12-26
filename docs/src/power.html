@@ -16,7 +16,7 @@ sudo phonectl set battery.charge_current_ma 300</code></pre>
 <div class="table"><table>
 <tr><th>Situation</th><th>What happens</th></tr>
 <tr><td>Started on battery</td><td>No countdown. Low-battery and heat protection still apply.</td></tr>
-<tr><td>External power is lost</td><td>The battery takes over without interruption. The display shows a countdown when it is on.</td></tr>
+<tr><td>External power is lost</td><td>The battery takes over without interruption. The display turns on and shows a countdown.</td></tr>
 <tr><td>Back within 60 seconds</td><td>The countdown is cancelled.</td></tr>
 <tr><td>Still gone after 60 seconds</td><td>Safe shutdown.</td></tr>
 <tr><td>Battery at 10 % or below 3.3 V</td><td>Safe shutdown at once, whatever the countdown says.</td></tr>
@@ -28,7 +28,7 @@ sudo phonectl set battery.charge_current_ma 300</code></pre>
 sudo phonectl set power.emergency_level 20</code></pre>
 <h2 id="off">Switching it off on purpose</h2>
 <p>Hold <kbd>Power</kbd> for 3 seconds, or run <code>sudo poweroff</code>. The server then stays off, also when the cable is disconnected and connected again.</p>
-<p>While the cable is connected, a phone cannot be completely off: the bootloader always starts a small charging system. Here that is an <b>off mode</b> without network, logins or display, using two processor cores to look after the battery. A short press on <kbd>Power</kbd> starts the server. Without the cable the phone is really off.</p>
+<p>While the cable is connected, a phone cannot be completely off: the bootloader always starts a small charging system. Here that is an <b>off mode</b> without network or logins and with a dark display, using two processor cores to look after the battery. A short press on <kbd>Power</kbd> starts the server. Without the cable the phone is really off.</p>
 <p>To make the server start whenever power appears, even after a deliberate shutdown:</p>
 <pre><code>sudo phonectl set power.standby_after_poweroff no</code></pre>
 <h2 id="heat">Heat protection</h2>

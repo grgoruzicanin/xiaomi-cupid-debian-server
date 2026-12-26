@@ -1,7 +1,7 @@
 """phonectl-panel: the phone's buttons and its status screen.
 
 With the display off and no button held the process sleeps until a button
-event or a signal arrives; it has no periodic wake-ups.
+event, a message from another service or a signal arrives; it has no periodic wake-ups.
 """
 import errno
 import os
@@ -15,11 +15,12 @@ import time
 from . import hw, state, status, tui
 from .buttons import DOWN, POWER, UP, Buttons
 from .config import Config
-from .screen import Screen
+from .screen import CABLE, Screen, listen
 
 KEYS = {116: POWER, 115: UP, 114: DOWN}
 EVENT = struct.Struct("llHHi")
 MAINT = "phonectl-maintenance.service"
+EVENTS_PER_HOUR = 20        # a loose cable must not keep the display on
 
 
 def log(msg):
@@ -51,6 +52,7 @@ class Panel:
         self.off_at = None
         self.next_draw = 0.0
         self.stopping = False
+        self.events = []            # when cable changes turned the display on
 
     # --- display -----------------------------------------------------------
     def wake(self, seconds=None):
@@ -61,6 +63,19 @@ class Panel:
         t = self.cfg["display.timeout"] if seconds is None else seconds
         self.off_at = now + t if t else None
         self.next_draw = now
+
+    def event(self, what):
+        """Something happened without a button: show it for the usual time."""
+        if self.stopping:
+            return
+        if what == CABLE:           # anything else is always shown
+            now = self.clock()
+            self.events = [t for t in self.events if now - t < 3600]
+            if len(self.events) >= EVENTS_PER_HOUR:
+                return
+            if not self.events or now - self.events[-1] > 5:    # one plug, several messages
+                self.events.append(now)
+        self.wake(10 if self.standby else None)
 
     def sleep(self):
         self.screen.power(False)
@@ -121,6 +136,7 @@ class Panel:
             self.run("systemctl", "--no-block", "poweroff")
 
     def key(self, key, pressed):
+        self.events.clear()         # somebody is here
         for g in self.buttons.feed(key, pressed, self.clock()):
             self.act(g)
 
@@ -149,11 +165,11 @@ def main():
     log(f"buttons: {', '.join(fds.values()) or 'none found'}")
     r, w = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
     signal.set_wakeup_fd(w)
-    flags = {"stop": False, "wake": False}
+    flags = {"stop": False}
     signal.signal(signal.SIGTERM, lambda *_: flags.update(stop=True))
-    signal.signal(signal.SIGUSR1, lambda *_: flags.update(wake=True))
+    events = listen()
     poll = select.poll()
-    for fd in [r, *fds]:
+    for fd in [r, events.fileno(), *fds]:
         poll.register(fd, select.POLLIN)
     p.wake(10 if standby else None)
     while not flags["stop"]:
@@ -165,15 +181,14 @@ def main():
                 if e.errno == errno.ENODEV:
                     poll.unregister(fd)
                 continue
-            if fd == r:
+            if fd == events.fileno():
+                p.event(data)
+            if fd not in fds:
                 continue
             for off in range(0, len(data) - EVENT.size + 1, EVENT.size):
                 _, _, typ, code, value = EVENT.unpack_from(data, off)
                 if typ == 1 and code in KEYS and value in (0, 1):
                     p.key(KEYS[code], value == 1)
-        if flags["wake"]:
-            flags["wake"] = False
-            p.wake()
     if not p.stopping and not standby:      # leave no dark display behind; in off mode it stays dark
         screen.power(True)
     return 0

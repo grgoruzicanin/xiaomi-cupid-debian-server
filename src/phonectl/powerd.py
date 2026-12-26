@@ -9,6 +9,12 @@ import os
 from . import hw, state
 from .config import Config
 from .power import CHARGE, FIRMWARE, ChargeControl, PowerGuard, ThermalGuard
+from .screen import ALERT, CABLE, wake
+
+try:
+    import fcntl
+except ImportError:             # tests on other systems
+    fcntl = None
 
 
 def log(msg):
@@ -26,11 +32,35 @@ def notify(msg):
             pass
 
 
+class Uevents:
+    """Kernel messages about chargers and the USB port, announced by SIGIO."""
+
+    def __init__(self):
+        self.sock = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15)     # NETLINK_KOBJECT_UEVENT
+        self.sock.bind((0, 1))
+        fcntl.fcntl(self.sock, fcntl.F_SETOWN, os.getpid())
+        fcntl.fcntl(self.sock, fcntl.F_SETFL, os.O_NONBLOCK | os.O_ASYNC)
+
+    def relevant(self):
+        """Read all that is waiting: was any of it about power or the port?"""
+        found = False
+        while True:
+            try:
+                fields = self.sock.recv(16384).split(b"\0")
+            except BlockingIOError:
+                return found
+            except OSError:             # messages were lost
+                return True
+            found = found or b"SUBSYSTEM=power_supply" in fields or b"SUBSYSTEM=typec" in fields
+
+
 class Daemon:
     REFRESH = 60        # repeat the input limit this often
+    SETTLE = 10         # without power for this long: not just a loose cable
 
-    def __init__(self, cfg, shutdown=None, clock=time.monotonic):
+    def __init__(self, cfg, shutdown=None, clock=time.monotonic, wake=wake):
         self.cfg = cfg
+        self.wake = wake
         self.clock = clock
         self.charge = ChargeControl(cfg)
         # /run survives daemon restarts but not a new boot.
@@ -44,7 +74,14 @@ class Daemon:
         self.last = None
         self.refreshed = 0.0
         self.external = None
+        self.cable = None
+        self.unplugged = None       # since when there is no external power
+        self.warned = set()         # alerts shown since then
         self.backstop = None
+
+    def replugged(self):
+        cable = hw.cable()
+        return cable is not None and cable != self.cable
 
     def firmware_ready(self):
         external = hw.battery()["external"]
@@ -59,11 +96,18 @@ class Daemon:
         now = self.clock()
         dt = 0.0 if self.last is None else min(now - self.last, 30.0)
         self.last = now
+        cable = hw.cable()              # first: a change after this is seen next time
         b, temps = hw.battery(), hw.temperatures()
+        show = None                     # turn the display on: CABLE or ALERT
+        if cable is not None:
+            if self.cable is not None and cable != self.cable:
+                show = CABLE
+            self.cable = cable
 
         if b["external"] is not None and b["external"] != self.external:
             if self.external is not None or (self.power.armed and not b["external"]):
                 log(f"external power {'connected' if b['external'] else 'lost'} at {b['soc']} %")
+                show = CABLE
             self.external = b["external"]
             self.charge.refresh()
             self.backstop = None
@@ -84,15 +128,18 @@ class Daemon:
                 self.backstop = want
 
         reason = self.power.step(b, now) or self.heat.step(temps, now)
+        if self.alerts(b, now):
+            show = ALERT
         if self.heat.level != self.level:
             if not self.level or not self.heat.level:
                 log(f"thermal throttling {'off' if self.level else 'on'}: {temps}")
             self.level = self.heat.level
             self._try("cpu limit", hw.cap_cpus, self.level, self.policies)
-        if reason and not self.stopping:
+        stop = reason and not self.stopping
+        if stop:
             self.stopping = reason
+            show = ALERT
             log(f"shutting down: {reason} (battery {b['soc']} %, {b['voltage_mv']} mV, {temps})")
-            self.shutdown(reason)
 
         left = self.power.remaining(now)
         state.put(state.RUN, "power.json", {
@@ -100,10 +147,33 @@ class Daemon:
             "throttle": round(self.level, 2), "stopping": self.stopping,
             "armed": self.power.armed, "lost_at": self.power.lost_at,
             "shutdown_in": None if left is None else int(left)})
+        if show:                        # after the state, so that the display shows it
+            self.wake(show)
+        if stop:
+            self.shutdown(reason)
         if self.charge.mode in (CHARGE, FIRMWARE) and self.level == 0:
             return 4.0
         steady = self.charge.avg is not None and abs(self.charge.avg) < 80 and self.level == 0
         return 5.0 if steady else 2.0
+
+    def alerts(self, b, now):
+        """Is there a warning to show? Each comes once per outage, and only when
+        the outage lasts: a loose cable must not keep the display on."""
+        if b["external"]:
+            self.unplugged = None
+            self.warned.clear()
+        elif b["external"] is False and self.unplugged is None:
+            self.unplugged = now
+        if self.unplugged is None or now - self.unplugged < self.SETTLE:
+            return False
+        due = set()
+        if self.power.lost_at is not None:
+            due.add("countdown")
+        if b["soc"] is not None and b["soc"] <= self.cfg["power.emergency_level"] + 5:
+            due.add("low")              # last chance to connect a charger
+        new = due - self.warned
+        self.warned |= new
+        return bool(new)
 
     def _try(self, what, func, *args):
         try:
@@ -124,15 +194,27 @@ class Daemon:
         subprocess.run(["systemctl", "--no-block", "poweroff"], check=False)
 
 
+def pause(d, events, signals, seconds):
+    """Wait for the next round: a signal, or None when it is time or the cable changed."""
+    end = time.monotonic() + seconds
+    while (left := end - time.monotonic()) > 0:
+        got = signal.sigtimedwait(signals | {signal.SIGIO}, left)
+        if not got or got.si_signo != signal.SIGIO:
+            return got
+        if events.relevant() and d.replugged():
+            return None
+    return None
+
+
 def main():
     cfg = Config()
     for p in cfg.problems:
         log(f"configuration: {p}")
     d = Daemon(cfg)
     # Signals are waited for instead of handled: they end the pause between two
-    # rounds at once, and there are no wake-ups in between.
+    # rounds at once. In between only messages from the kernel wake us up.
     signals = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
-    signal.pthread_sigmask(signal.SIG_BLOCK, signals)
+    signal.pthread_sigmask(signal.SIG_BLOCK, signals | {signal.SIGIO})
     stop = False
     # The charger firmware needs a few seconds after boot
     for _ in range(60):
@@ -148,10 +230,15 @@ def main():
     log(f"charging between {cfg['battery.charge_start']} and {cfg['battery.charge_stop']} %"
         f" at {cfg['battery.charge_current_ma']} mA")
     try:
+        events = Uevents()
+    except OSError as e:
+        events = None           # then no SIGIO either: cable changes are seen in the next round
+        log(f"kernel events: {e}")
+    try:
         while not stop:
             wait = d.tick()
             notify("WATCHDOG=1")
-            got = signal.sigtimedwait(signals, wait)
+            got = pause(d, events, signals, wait)
             if got and got.si_signo == signal.SIGHUP:
                 new = Config()
                 for p in new.problems:

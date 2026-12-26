@@ -11,6 +11,7 @@ import time
 
 from . import hw, state
 from .config import Config
+from .screen import ALERT, wake
 
 ADDRESS = "172.16.42.1"
 FILE = "maintenance.json"
@@ -50,7 +51,7 @@ def main():
     state.put(state.RUN, FILE, {
         "user": user, "usb": None if error else ADDRESS, "fingerprint": fingerprint(), "error": error,
         "until": time.time() + limit if limit else None})
-    subprocess.run(["systemctl", "kill", "-s", "USR1", "phonectl-panel.service"], check=False)
+    wake(ALERT)
     log("maintenance mode on")
     try:
         signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGINT})
@@ -62,7 +63,7 @@ def main():
             while session_over_usb():
                 time.sleep(10)
             usbnet("stop")
-        subprocess.run(["systemctl", "kill", "-s", "USR1", "phonectl-panel.service"], check=False)
+        wake(ALERT)
         log("maintenance mode off")
     return 0
 

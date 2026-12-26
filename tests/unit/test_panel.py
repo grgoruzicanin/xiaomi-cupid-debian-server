@@ -113,6 +113,54 @@ def test_display_toggles_and_times_out(panel):
     assert not panel.screen.on
 
 
+def test_events_wake_for_a_while_only(panel):
+    panel.event(screen.CABLE)
+    panel.tick()
+    assert panel.screen.on
+    panel.now["t"] += 61
+    assert panel.tick() is None and not panel.screen.on
+
+
+def test_loose_cable_does_not_keep_the_display_on(panel):
+    lit = 0
+    for _ in range(350):            # nearly an hour, every 10 s
+        panel.event(screen.CABLE)
+        panel.tick()
+        lit += panel.screen.on
+        panel.now["t"] += 10
+    assert lit < 40 and not panel.screen.on
+    panel.event(screen.ALERT)       # is shown all the same
+    assert panel.screen.on
+    panel.now["t"] += 61
+    panel.tick()
+    panel.event(screen.CABLE)       # and does not lift the limit
+    assert not panel.screen.on
+    press(panel, POWER)
+    press(panel, POWER)
+    assert not panel.screen.on
+    panel.event(screen.CABLE)
+    assert panel.screen.on
+
+
+def test_alerts_do_not_use_up_the_limit(panel):
+    for _ in range(30):
+        panel.event(screen.ALERT)
+        panel.now["t"] += 61
+        panel.tick()
+    panel.event(screen.CABLE)
+    assert panel.screen.on
+
+
+def test_wake_message(tmp_path, monkeypatch):
+    monkeypatch.setattr(state, "RUN", str(tmp_path))
+    screen.wake(screen.ALERT)       # nobody listens
+    screen.listen().close()
+    with screen.listen() as s:      # also after an unclean end
+        for what in (screen.CABLE, screen.ALERT):
+            screen.wake(what)
+            assert s.recv(16) == what
+
+
 def test_first_volume_press_only_wakes(panel):
     press(panel, UP)
     assert panel.screen.on and panel.screen.brightness == 30

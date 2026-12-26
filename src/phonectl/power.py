@@ -91,11 +91,14 @@ class ChargeControl:
 class PowerGuard:
     """Decides when to shut down. step() returns None or a reason."""
 
+    EMPTY_READINGS, EMPTY_SECONDS = 3, 4    # both: cable changes cause extra readings at once
+
     def __init__(self, cfg, *, armed=False, lost_at=None):
         self.cfg = cfg
         self.armed = armed
         self.lost_at = lost_at
-        self.low = 0
+        self.low = 0                # readings in a row with an empty battery
+        self.low_since = None
 
     def connected(self):
         self.armed = True
@@ -110,9 +113,15 @@ class PowerGuard:
         draining = ext is False or (ma is not None and ma < -20)
         empty = (soc is not None and soc <= cfg["power.emergency_level"]) or \
                 (mv is not None and mv < cfg["power.emergency_voltage_mv"])
-        self.low = self.low + 1 if empty and draining else 0
-        if self.low >= 3:           # not a single bad reading
-            return "battery-empty"
+        if empty and draining:
+            self.low += 1
+            if self.low_since is None:
+                self.low_since = now
+            # not a single bad reading or a short dip
+            if self.low >= self.EMPTY_READINGS and now - self.low_since >= self.EMPTY_SECONDS:
+                return "battery-empty"
+        else:
+            self.low, self.low_since = 0, None
 
         if ext is None:             # firmware silent: keep a running timer
             return self._expired(now)
