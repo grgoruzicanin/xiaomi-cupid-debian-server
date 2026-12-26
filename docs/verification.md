@@ -1,6 +1,6 @@
 # Verification
 
-Version 1.0.0, kernel 7.3.11-4, tested on 25 and 26 December 2026 on one Xiaomi 12
+Version 1.0.0, kernel 7.3.11-4 and 7.3.11-6, tested on 25 and 26 December 2026 on one Xiaomi 12
 ("cupid", 8/256 GB), with a USB-C fast charger and with a computer's USB port.
 
 "Phone" means observed on the real phone, with its log as evidence. "Test" means
@@ -12,6 +12,8 @@ an automated test (`tests/`). Everything else is listed under "Not tested".
 |---|---|
 | Hardware check from memory, nothing written | Phone: 10 of 10 checks |
 | Installation over USB, through the browser page | Phone: about 20 s; 22 s later it is on the Wi-Fi and accepts SSH without touching the phone |
+| Installation over USB from a Linux computer | Phone, command line installer on x86-64 CachyOS |
+| Building on x86-64 | Built in an Ubuntu 26.04 container; the image runs on the phone |
 | Login with only a password, no SSH key | Phone: server, remote reinstallation and rescue system; a wrong password is refused |
 | Refusal of other phones, partition layouts, damaged files | Test |
 | Reinstallation over SSH and Wi-Fi | Phone, through the browser page: 53 s with the restart; `/home`, `/srv` and SSH identity kept |
@@ -21,6 +23,8 @@ an automated test (`tests/`). Everything else is listed under "Not tested".
 | Rollback, back and forth | Phone |
 | Power fails and returns within 60 s | Phone: 38 s on battery, countdown cancelled |
 | Power fails for longer | Phone: safe shutdown after 62 s, starts by itself when power returns |
+| Power returns during the shutdown | Phone: restarted by itself |
+| Emergency shutdown on an empty battery | Phone: shut down, stayed off, started by itself when charged |
 | Off with the power button | Phone: stays off after unplugging and plugging in; button starts it |
 | Heat shutdown | Phone, with the limit lowered to 60 °C: shutdown, cooling in off mode, start by itself |
 | Throttling | Phone: full load settles at 79 to 80 °C |
@@ -29,7 +33,7 @@ an automated test (`tests/`). Everything else is listed under "Not tested".
 | Frozen kernel | Phone: hardware watchdog restarts it, reachable again within a minute |
 | Display, brightness, timeout, buttons, maintenance mode | Phone |
 | Maintenance mode by itself after 5 minutes without network | Phone |
-| Rescue system with SSH login over USB | Phone: with a key and with the password; disk opened, files read |
+| Rescue system with SSH login over USB | Phone: with a key and with the password; started with the volume buttons; disk opened, files read |
 | Wi-Fi | Phone: 5 GHz, about 630 Mbit/s |
 | USB-C dock and Ethernet | Phone: charged through a powered Dell WD19TB while detecting a Verbatim flash drive on the front USB-A port and reaching the internet through a UGREEN ASIX AX88179A adapter on the rear Thunderbolt port. Ethernet connected by DHCP and took priority over Wi-Fi. Also mounted drives while charging and verified Wi-Fi took over when a directly connected ASIX AX88179 adapter was unplugged. |
 | Bluetooth | Phone: BLE data transfer, tethering after a restart without re-pairing, stereo playback and reception plus headset microphone with PulseAudio |
@@ -43,12 +47,7 @@ an automated test (`tests/`). Everything else is listed under "Not tested".
 | Function | How to test |
 |---|---|
 | Mobile data (the modem runs; no SIM card was available) | `docs/diagnostics.html`, "SIM card" |
-| Emergency shutdown at 10 % battery on the phone (Test only) | needs an almost empty battery |
-| Power returning during the shutdown (Test only) | `docs/diagnostics.html`, "Power failure" |
-| Volume buttons for the rescue system during the start (the system itself is tested) | `docs/recovery.html` |
-| VP9 and HEVC decoding, 10 bit, more than 1080p | |
-| Building on x86-64, installing from a Linux computer | all builds ran on the phone, all installations from Windows |
-| Continuous operation for days, battery ageing | |
+| VP9 and HEVC decoding, 10 bit, more than 1080p | Tried with short generated clips, open problems: ffmpeg aborts on H.264 1080p with B-frames and a keyframe interval of 250, and does not start on 10 bit. VP9 gets a junk first frame in ffmpeg and loses it in GStreamer. HEVC, 4K H.264 and 10-bit HEVC (GStreamer) matched software decoding. |
 
 ## Does not work
 
