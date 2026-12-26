@@ -1,6 +1,6 @@
 # Verification
 
-Version 1.0.0, kernel 7.3.11-4, tested on 25 December 2026 on one Xiaomi 12
+Version 1.0.0, kernel 7.3.11-4, tested on 25 and 26 December 2026 on one Xiaomi 12
 ("cupid", 8/256 GB), with a USB-C fast charger and with a computer's USB port.
 
 "Phone" means observed on the real phone, with its log as evidence. "Test" means
@@ -31,6 +31,7 @@ an automated test (`tests/`). Everything else is listed under "Not tested".
 | Maintenance mode by itself after 5 minutes without network | Phone |
 | Rescue system with SSH login over USB | Phone: with a key and with the password; disk opened, files read |
 | Wi-Fi | Phone: 5 GHz, about 630 Mbit/s |
+| Bluetooth | Phone: BLE data transfer, tethering after a restart without re-pairing, stereo playback and reception plus headset microphone with PulseAudio |
 | Hardware video | Phone: H.264 decoding identical to software, H.264 and HEVC encoding, four 1080p jobs in parallel |
 | Docker | Phone: containers with limits, port forwarding, access from the network; removed again |
 | Diagnostics report | Phone: 29 of 30 checks (no SIM); searched for passwords, keys, addresses and names |
@@ -42,7 +43,6 @@ an automated test (`tests/`). Everything else is listed under "Not tested".
 |---|---|
 | USB-C dock: Ethernet, drives, SD card, power through the dock | `docs/diagnostics.html`, "Dock" |
 | Mobile data (the modem runs; no SIM card was available) | `docs/diagnostics.html`, "SIM card" |
-| Bluetooth with a real device (the adapter starts) | `bluetoothctl` |
 | Emergency shutdown at 10 % battery on the phone (Test only) | needs an almost empty battery |
 | Power returning during the shutdown (Test only) | `docs/diagnostics.html`, "Power failure" |
 | Volume buttons for the rescue system during the start (the system itself is tested) | `docs/recovery.html` |
