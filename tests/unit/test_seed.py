@@ -135,8 +135,48 @@ def test_rescue_login_with_the_password(monkeypatch, tmp_path, allowed):
     key.write_bytes(b"k")
     monkeypatch.setattr(firstboot.hw, "read", lambda p, d=None: {
         "/etc/hostname": "s1", "/etc/shadow": "root:*:1::::::\nme:$y$j9T$abc$def:1:0:99999:7:::"}.get(p, d))
-    monkeypatch.setattr(firstboot.os.path, "exists", lambda p: True)
+    monkeypatch.setattr(firstboot, "rescue_host_key", lambda: b"host")
     monkeypatch.setattr(firstboot, "open", lambda p, m: real(key, m), raising=False)
     files = seed.unpack(firstboot.rescue_record("me", allowed))
-    assert files["authorized_keys"] == b"k"
+    assert files["authorized_keys"] == b"k" and files["host_key"] == b"host"
+    assert files["fingerprint"].startswith(b"SHA256:")
     assert files.get("shadow") == (b"root:$y$j9T$abc$def:1:0:99999:7:::\n" if allowed else None)
+
+
+@pytest.fixture
+def key_folder(monkeypatch, tmp_path):
+    real = firstboot.tempfile.TemporaryDirectory
+    monkeypatch.setattr(firstboot.tempfile, "TemporaryDirectory", lambda dir: real(dir=tmp_path))
+    return tmp_path
+
+
+@pytest.mark.skipif(not all(map(shutil.which, ("ssh-keygen", "dropbearconvert", "dropbearkey"))),
+                    reason="needs OpenSSH and dropbear")
+def test_rescue_system_has_the_host_key_of_the_server(key_folder):
+    source, spare, out = (str(key_folder / x) for x in ("source", "spare", "out"))
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", source], check=True)
+    key = firstboot.rescue_host_key(source, spare)
+    assert key == firstboot.rescue_host_key(source, spare), "would be written again at every start"
+    assert not os.path.exists(spare)
+    with open(out, "wb") as f:
+        f.write(key)
+    shown = subprocess.run(["dropbearkey", "-y", "-f", out], capture_output=True, text=True, check=True).stdout
+    with open(source + ".pub", encoding="utf-8") as f:
+        assert f.read().split()[1] in shown
+    shown = subprocess.run(["ssh-keygen", "-lf", source + ".pub"], capture_output=True, text=True, check=True).stdout
+    assert firstboot.fingerprint(key) == shown.split()[1]
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError("dropbearconvert"), subprocess.CalledProcessError(1, "x")])
+def test_rescue_login_survives_a_failed_conversion(monkeypatch, key_folder, error):
+    spare, ran = key_folder / "spare", []
+
+    def run(*cmd, **kw):
+        ran.append(cmd[0])
+        if cmd[0] == "dropbearconvert":
+            raise error
+        spare.write_bytes(b"spare")
+    monkeypatch.setattr(firstboot, "run", run)
+    for _ in range(2):          # the spare key stays the same
+        assert firstboot.rescue_host_key("source", str(spare)) == b"spare"
+    assert ran == ["dropbearconvert", "dropbearkey", "dropbearconvert"]

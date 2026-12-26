@@ -18,6 +18,8 @@ From the computer, for example: <code>ssh root@172.16.42.1 'tar -C /mnt/@srv -c 
 </ol>
 <p>The login data for the rescue system is stored outside the file system, so this works even when the file system is destroyed. Without a login the phone restarts after 10 minutes and tries again.</p>
 <p>It answers over the USB cable only. New keys and a changed password count there after the next normal start of the server.</p>
+<p>The rescue system normally has the same SSH host key as the server. If that key could not be converted for it, it has its own. The display always shows the key in use.</p>
+<p>If SSH reports <code>REMOTE HOST IDENTIFICATION HAS CHANGED</code>, compare the fingerprint in the message with the display. Only if they match, remove the old entry with <code>ssh-keygen -R 172.16.42.1</code> and log in again. If they differ, do not continue: the computer is not talking to this phone.</p>
 <h2 id="three">3. Install again over USB</h2>
 <p>Needs neither a working system nor a working display.</p>
 <ol class="steps">

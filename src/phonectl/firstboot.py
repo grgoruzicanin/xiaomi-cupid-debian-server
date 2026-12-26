@@ -1,8 +1,11 @@
 """Applies the installer's settings when a new system starts for the first time."""
+import base64
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import uuid
 
 from . import config, hw, seed, state
@@ -169,6 +172,32 @@ def current_seed():
     return seed.check(s)
 
 
+def rescue_host_key(source="/etc/ssh/ssh_host_ed25519_key", spare="/var/lib/phonectl/rescue_host_key"):
+    """The server's own host key in the format of dropbear. Both systems answer at
+    the same address, and SSH refuses to connect when the key there changes."""
+    quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    try:
+        with tempfile.TemporaryDirectory(dir="/run") as tmp:    # in memory, root only
+            key = os.path.join(tmp, "key")
+            run("dropbearconvert", "openssh", "dropbear", source, key, **quiet)
+            with open(key, "rb") as f:
+                return f.read()
+    except (OSError, subprocess.CalledProcessError) as e:
+        # Another key only causes a warning, no key would mean no rescue login
+        log(f"rescue system gets its own host key: {e}")
+    if not os.path.exists(spare):
+        run("dropbearkey", "-t", "ed25519", "-f", spare, **quiet)
+    with open(spare, "rb") as f:
+        return f.read()
+
+
+def fingerprint(key):
+    """What SSH shows for an ED25519 host key in the format of dropbear, which is
+    the key type, then the private and the public key, 32 bytes each."""
+    kind, public = key[:15], b"\0\0\0\x20" + key[-32:]
+    return "SHA256:" + base64.b64encode(hashlib.sha256(kind + public).digest()).decode().rstrip("=")
+
+
 def rescue_record(name, password_login=False):
     """Login data for the rescue system. They live outside the file system so that
     rescue access works even when the file system is destroyed."""
@@ -178,11 +207,8 @@ def rescue_record(name, password_login=False):
     pw = password_hash(name) if password_login else None
     if pw:                      # the rescue system knows only root
         files["shadow"] = f"root:{pw}:1:0:99999:7:::\n".encode()
-    key = "/var/lib/phonectl/rescue_host_key"
-    if not os.path.exists(key):
-        run("dropbearkey", "-t", "ed25519", "-f", key, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    with open(key, "rb") as f:
-        files["host_key"] = f.read()
+    files["host_key"] = rescue_host_key()
+    files["fingerprint"] = (fingerprint(files["host_key"]) + "\n").encode()     # for the display
     return seed.pack(files)
 
 

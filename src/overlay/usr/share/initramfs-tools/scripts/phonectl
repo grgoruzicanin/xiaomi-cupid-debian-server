@@ -98,8 +98,11 @@ rescue() { # reason
 	fi
 	[ -s /run/rescue/host_key ] || login=
 	if [ -n "$login" ]; then
+		fingerprint=$(cat /run/rescue/fingerprint)
 		screen "RESCUE SYSTEM" "$reason" "" "1. Connect the USB cable to a" "   computer." "2. Run:" "" \
-			"   ssh root@172.16.42.1" "   Login: $login" "" "Commands there:" " phonectl-mount      open the disk" \
+			"   ssh root@172.16.42.1" "   Login: $login" "" \
+			"Host key (ED25519):" "$(echo "$fingerprint" | cut -c1-25)" "$(echo "$fingerprint" | cut -c26-)" "" \
+			"Commands there:" " phonectl-mount      open the disk" \
 			" reboot-to bootloader" "                  USB installation" " reboot -f" "" "$err" "" \
 			"Restarts by itself after" "10 minutes without a login."
 	else

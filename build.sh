@@ -11,7 +11,7 @@ mkdir -p "$work" "$top/release"
 work=$(cd "$work" && pwd)
 
 packages="build-essential bc bison flex libssl-dev libelf-dev rsync cpio kmod debhelper python3 python3-pytest
-	xz-utils zstd curl openssh-client mmdebstrap arch-test btrfs-progs ubuntu-keyring fakeroot"
+	xz-utils zstd curl openssh-client dropbear-bin mmdebstrap arch-test btrfs-progs ubuntu-keyring fakeroot"
 [ "$(uname -m)" = aarch64 ] || packages="$packages gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user-binfmt binfmt-support"
 # (dpkg-query fails when it does not know one of them)
 missing=$({ dpkg-query -W -f '${Package} ${db:Status-Status}\n' $packages 2>/dev/null || true; } | awk '$2=="installed"{print $1}' |
