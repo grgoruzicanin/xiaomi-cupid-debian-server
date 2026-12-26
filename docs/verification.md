@@ -38,6 +38,7 @@ an automated test (`tests/`). Everything else is listed under "Not tested".
 | USB-C dock and Ethernet | Phone: charged through a powered Dell WD19TB while detecting a Verbatim flash drive on the front USB-A port and reaching the internet through a UGREEN ASIX AX88179A adapter on the rear Thunderbolt port. Ethernet connected by DHCP and took priority over Wi-Fi. Also mounted drives while charging and verified Wi-Fi took over when a directly connected ASIX AX88179 adapter was unplugged. |
 | Bluetooth | Phone: BLE data transfer, tethering after a restart without re-pairing, stereo playback and reception plus headset microphone with PulseAudio |
 | Hardware video | Phone: H.264 decoding identical to software, H.264 and HEVC encoding, four 1080p jobs in parallel |
+| VP9, HEVC, 10-bit and 4K decoding, resolution changes | Phone: identical to software decoding; 10 bit and resolution changes with GStreamer. VP9 and resolution changes need kernel 7.3.11-7, tested as a module on 7.3.11-6 |
 | Docker | Phone: containers with limits, port forwarding, access from the network; removed again |
 | Diagnostics report | Phone: 29 of 30 checks (no SIM); searched for passwords, keys, addresses and names |
 | Clock, start time, memory | Phone: about 18 s to start, about 600 MB in use |
@@ -47,7 +48,6 @@ an automated test (`tests/`). Everything else is listed under "Not tested".
 | Function | How to test |
 |---|---|
 | Mobile data (the modem runs; no SIM card was available) | `docs/diagnostics.html`, "SIM card" |
-| VP9 and HEVC decoding, 10 bit, more than 1080p | Tried with short generated clips, open problems: ffmpeg aborts on H.264 1080p with B-frames and a keyframe interval of 250, and does not start on 10 bit. VP9 gets a junk first frame in ffmpeg and loses it in GStreamer. HEVC, 4K H.264 and 10-bit HEVC (GStreamer) matched software decoding. |
 
 ## Does not work
 

@@ -69,6 +69,7 @@ sudo systemctl restart docker</code></pre>
 <p>The video unit appears as a V4L2 device and sleeps until it is used. With the ffmpeg package of Ubuntu:</p>
 <pre><code>ffmpeg -c:v h264_v4l2m2m -i in.mp4 -c:v h264_v4l2m2m -b:v 4M out.mp4</code></pre>
 <p>Decodes H.264, HEVC and VP9, encodes H.264 and HEVC; a 1080p film is converted at about 200 pictures per second.</p>
+<p>For 10-bit HEVC and VP9 use GStreamer (<code>v4l2h265dec</code>, <code>v4l2vp9dec</code>). The hardware decoders in ffmpeg only handle 8 bit, and hang when the resolution changes in the middle of a video.</p>
 <p>Your user must be in the group <code>video</code>. Add it with <code>sudo adduser $USER video</code> and log in again. For containers add <code>--device /dev/video0 --device /dev/video1</code>.</p>
 <h2 id="data">Where data belongs</h2>
 <p><code>/home</code> and <code>/srv</code> survive updates and reinstallation over SSH. Everything else belongs to the system and is replaced.</p>
