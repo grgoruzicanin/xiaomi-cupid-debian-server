@@ -125,8 +125,8 @@ def cpu_policies():
 def cap_cpus(level, policies):
     """Limit CPU clocks. level 0 = no limit, 1.0 = lowest useful clock."""
     for p, freqs in policies.items():
-        if read(p + "/affected_cpus", "x") == "":
-            continue                    # its cores are asleep (off mode)
+        if not read(p + "/affected_cpus", ""):
+            continue                    # its cores are asleep (off mode): empty or not readable
         idx = round((len(freqs) - 1) * (1 - min(max(level, 0.0), 1.0) * 0.85))
         write(p + "/scaling_max_freq", freqs[idx])
 

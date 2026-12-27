@@ -66,7 +66,9 @@ done < "$TOP/kernel/config/phonectl-server.config"
 
 [ "${CONFIG_ONLY:-0}" = 0 ] || exit 0
 echo "==> building with $JOBS jobs"
-make -j"$JOBS" KDEB_PKGVERSION="$KERNEL_VERSION-$KERNEL_PKGREV" KDEB_COMPRESS=zstd \
+make -j"$JOBS"
+# One job: parallel ones get in each other's way when they create the folders
+make -j1 KDEB_PKGVERSION="$KERNEL_VERSION-$KERNEL_PKGREV" KDEB_COMPRESS=zstd \
 	DPKG_FLAGS=-d bindeb-pkg
 mv ../linux-image-*_"$KERNEL_VERSION-$KERNEL_PKGREV"_arm64.deb ../linux-headers-*_"$KERNEL_VERSION-$KERNEL_PKGREV"_arm64.deb "$WORK/debs/"
 rm -f ../linux-libc-dev_* ../linux-upstream_*

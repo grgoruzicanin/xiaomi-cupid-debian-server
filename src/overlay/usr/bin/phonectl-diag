@@ -185,6 +185,13 @@ def usb_devices():
     return out
 
 
+def usb_device_mode(controllers, ports):
+    """None (not checked) while a dock is connected: the phone is the host then."""
+    if any(k.endswith("data_role") and "[host]" in v for k, v in ports.items()):
+        return None
+    return bool(controllers)
+
+
 def typec():
     out = {}
     for p in sorted(glob.glob("/sys/class/typec/port*")):
@@ -243,7 +250,7 @@ def checks():
     c.add("hardware video codec", any("iris" in d or "venus" in d or "qcom" in d for d in dec), ", ".join(dec))
     w = read("/sys/class/watchdog/watchdog0/identity")
     c.add("watchdog", bool(w) or None, w or "the firmware offers none")
-    c.add("USB device mode", bool(glob.glob("/sys/class/udc/*")), str(typec()))
+    c.add("USB device mode", usb_device_mode(glob.glob("/sys/class/udc/*"), typec()), str(typec()))
     if root:
         c.add("storage reads", *storage())
     for u in ("phonectl-powerd", "phonectl-panel", "ssh.socket", "NetworkManager", "ModemManager", "rmtfs", "tqftpserv"):

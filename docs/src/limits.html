@@ -2,7 +2,7 @@
 <p class="lead">What the hardware or its firmware does not allow, and what has not been proven yet.</p>
 <h2 id="power">Battery and charging</h2>
 <ul>
-<li><b>No real bypass.</b> The charger has no command to disconnect the battery while the cable supplies the system. The software holds the battery current near zero instead.</li>
+<li><b>No real bypass.</b> The charger cannot disconnect the battery while the cable supplies the system. The software holds the battery current near zero instead. When the server needs more than the port gives, the battery helps out.</li>
 <li><b>One control only.</b> The firmware ignores requests for a charging current or a charge limit. The only control that works is the input current limit, in steps of about 50 mA. The charging current is therefore kept on average, not exactly.</li>
 <li><b>Off with the cable connected</b> is the off mode described in <a href="power.html#off">Battery, power, heat</a>. The bootloader starts the phone whenever power is connected; no software can change that.</li>
 <li><b>An empty battery</b> has to reach a minimum charge before the phone can start. After a long power failure this can take several minutes.</li>
@@ -11,8 +11,9 @@
 </ul>
 <h2 id="usb">USB port</h2>
 <ul>
-<li><b>USB 2.0 only</b>, 480 Mbit/s: about 35 to 40 MB/s to external drives and about 300 Mbit/s with an Ethernet adapter. The Xiaomi 12 has no USB 3 wiring, so the port does not carry video either.</li>
+<li><b>USB 2.0 only</b>, 480 Mbit/s: about 35 to 40 MB/s to external drives and about 300 Mbit/s with an Ethernet adapter. The phone has no USB 3 wiring, so the port does not carry video either.</li>
 <li><b>Docks need their own power supply.</b> A hub without one would run from the phone's battery.</li>
+<li><b>Parts of a dock that need USB 3 or Thunderbolt do not work.</b> That can include its own network socket. A USB network adapter plugged into the dock works.</li>
 <li>While a dock is connected, the port cannot be a USB network device at the same time. For maintenance mode, disconnect the dock and connect the computer.</li>
 </ul>
 <h2 id="watchdog">Crashes</h2>
@@ -29,6 +30,7 @@
 <li><b>The bootloader warning</b> at every start cannot be removed, and nobody can type anything there.</li>
 <li><b>Volume down + Power</b> starts fastboot mode, whatever the server does. Do not use this combination for anything else.</li>
 <li><b>An unlocked bootloader</b> means that somebody who holds the phone can replace its software or read the storage, which is not encrypted. Treat the phone like a computer without a lock.</li>
+<li><b>Hardware video</b> with ffmpeg handles 8 bit only. For 10 bit use <a href="operate.html#video">GStreamer</a>.</li>
 <li><b>Not built in:</b> cameras, sound, touchscreen, fingerprint reader, NFC, infrared, vibration, motion sensors. They stay switched off.</li>
 <li><b>Radio firmware</b> is Xiaomi's and does not get updates any more once Android is gone.</li>
 </ul>

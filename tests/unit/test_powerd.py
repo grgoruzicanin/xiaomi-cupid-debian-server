@@ -40,6 +40,7 @@ class Tree:
             self.file(f"sys/class/thermal/thermal_zone{i}/temp", t)
         for p, f in (("policy0", "300000 1000000 1800000"), ("policy7", "300000 2000000 3000000")):
             self.file(f"sys/devices/system/cpu/cpufreq/{p}/scaling_available_frequencies", f)
+            self.file(f"sys/devices/system/cpu/cpufreq/{p}/affected_cpus", "0 1")
             if not (self.root / f"sys/devices/system/cpu/cpufreq/{p}/scaling_max_freq").exists():
                 self.file(f"sys/devices/system/cpu/cpufreq/{p}/scaling_max_freq", f.split()[-1])
 
@@ -289,3 +290,17 @@ def test_off_mode_ends(phone, tmp_path):
     assert not standby.ready("battery-empty", b, cfg) and standby.ready("battery-empty", {"soc": 15}, cfg)
     assert standby.ready("overheat", b, cfg) == (max(phone.cpu, phone.pmic) < 40000)
     assert not standby.ready("user", {"soc": 100}, cfg)
+
+
+def test_sleeping_core_groups_are_not_capped(tmp_path, monkeypatch):
+    monkeypatch.setattr(hw, "ROOT", str(tmp_path))
+    awake, empty, unreadable = "/awake", "/empty", "/unreadable"
+    for p in (awake, empty, unreadable):
+        (tmp_path / p[1:]).mkdir()
+        (tmp_path / p[1:] / "scaling_max_freq").write_text("300")
+    (tmp_path / "awake/affected_cpus").write_text("0 1\n")
+    (tmp_path / "empty/affected_cpus").write_text("\n")
+    hw.cap_cpus(1.0, {p: [100, 200, 300] for p in (awake, empty, unreadable)})
+    assert (tmp_path / "awake/scaling_max_freq").read_text() != "300"
+    assert (tmp_path / "empty/scaling_max_freq").read_text() == "300"
+    assert (tmp_path / "unreadable/scaling_max_freq").read_text() == "300"

@@ -73,3 +73,10 @@ def test_crash_record_byte_boundary(tmp_path, prefix, start, keep_start):
     result = R(diag.crash_records(tmp_path, tmp_path / "archive"))
     assert (start.decode().strip() in result) == keep_start
     assert "Kernel panic" in result
+
+
+@pytest.mark.parametrize("role, controllers, result", [
+    ("host [device]", ["/sys/class/udc/a600000.usb"], True), ("host [device]", [], False),
+    ("[host] device", [], None), (None, ["/sys/class/udc/a600000.usb"], True), (None, [], False)])
+def test_usb_device_mode_is_not_checked_on_a_dock(role, controllers, result):
+    assert diag.usb_device_mode(controllers, {"port0.data_role": role} if role else {}) is result

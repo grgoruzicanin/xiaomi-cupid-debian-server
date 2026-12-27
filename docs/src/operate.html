@@ -53,7 +53,7 @@ sudo nmcli device wifi connect "Name" password "Password"
 nmtui                                          # menus
 mmcli -m any                                   # modem and signal</code></pre>
 <h3>Wi-Fi</h3>
-<p>The server copies the Wi-Fi firmware and the factory MAC address from the phone's own partitions at every start. With Ubuntu's general firmware 5 GHz hardly works on this phone; it is used only if the phone's own does not start. If the connection is lost, the server keeps trying for as long as it takes. Only <code>nmcli device disconnect</code> stops that.</p>
+<p>At its first start the server copies the Wi-Fi firmware and the factory Wi-Fi address from the phone's own partitions. With Ubuntu's general firmware 5 GHz hardly works on this phone; it is used only if the phone's own does not start. If the connection is lost, the server keeps trying for as long as it takes. Only <code>nmcli device disconnect</code> stops that.</p>
 <h2 id="dock">Docks and external drives</h2>
 <p>Ethernet adapters connect automatically. Drives are not mounted automatically, as on every Ubuntu server:</p>
 <pre><code>lsblk -f
@@ -69,8 +69,8 @@ sudo systemctl restart docker</code></pre>
 <h2 id="video">Hardware video</h2>
 <p>The video unit appears as a V4L2 device and sleeps until it is used. With the ffmpeg package of Ubuntu:</p>
 <pre><code>ffmpeg -c:v h264_v4l2m2m -i in.mp4 -c:v h264_v4l2m2m -b:v 4M out.mp4</code></pre>
-<p>Decodes H.264, HEVC and VP9, encodes H.264 and HEVC; a 1080p film is converted at about 200 pictures per second.</p>
+<p>Decodes H.264, HEVC and VP9, encodes H.264 and HEVC. In 1080p it converts about 200 pictures per second.</p>
 <p>For 10-bit HEVC and VP9 use GStreamer (<code>v4l2h265dec</code>, <code>v4l2vp9dec</code>). The hardware decoders in ffmpeg only handle 8 bit, and hang when the resolution changes in the middle of a video.</p>
 <p>Your user must be in the group <code>video</code>. Add it with <code>sudo adduser $USER video</code> and log in again. For containers add <code>--device /dev/video0 --device /dev/video1</code>.</p>
 <h2 id="data">Where data belongs</h2>
-<p><code>/home</code> and <code>/srv</code> survive updates and reinstallation over SSH. Everything else belongs to the system and is replaced.</p>
+<p><code>/home</code> and <code>/srv</code> survive updates and reinstallation over SSH. Everything else belongs to the system and is replaced. That includes installed packages, files in <code>/etc</code> and network connections added by hand. Set up Wi-Fi and mobile data in the installer to keep them.</p>
