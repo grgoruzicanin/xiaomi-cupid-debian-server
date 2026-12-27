@@ -1,6 +1,7 @@
 """Wi-Fi and Bluetooth: addresses and the firmware taken from the phone."""
 import os
 import struct
+import subprocess
 
 from phonectl import bluetooth, offline, wifi
 
@@ -33,6 +34,19 @@ def test_firmware_in_both_layouts(tmp_path):
         assert wifi.collect(str(src), dest)
         assert (tmp_path / "fw" / "amss.bin").read_bytes() == b"amss20.bin"
         assert b"ELFboard" in (tmp_path / "fw" / "board-2.bin").read_bytes()
+
+
+def test_missing_firmware_is_tried_again(monkeypatch):
+    saved = []
+    monkeypatch.setattr(wifi, "set_country", lambda cc: None)
+    monkeypatch.setattr(wifi, "seed_country", lambda: None)
+    monkeypatch.setattr(wifi, "set_address", lambda: None)
+    monkeypatch.setattr(wifi.os, "makedirs", lambda *a, **k: None)
+    monkeypatch.setattr(wifi.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0))
+    monkeypatch.setattr(wifi.state, "put", lambda *a: saved.append(a[1:]))
+    for found in (False, True):
+        monkeypatch.setattr(wifi, "collect", lambda *a, found=found: found)
+        assert wifi.main() == 0 and bool(saved) == found
 
 
 def test_bluetooth_messages():

@@ -32,6 +32,14 @@ volume_keys_held() {
 	[ $up$down = yy ]
 }
 
+rescue_wanted() { # nobody can react faster: watch until 5 s after the kernel started
+	until volume_keys_held; do
+		read -r up _ </proc/uptime
+		[ "${up%%.*}" -lt 5 ] || return 1
+		sleep 0.1
+	done
+}
+
 wait_for_disk() {
 	i=0
 	while [ ! -b "$(readlink -f $PHONECTL_DEV)" ]; do
@@ -116,7 +124,7 @@ mountroot() {
 	fi
 	[ -z "$no_disk" ] || rescue "The internal storage was not found."
 	if flag phonectl.rescue; then rescue "Requested by the boot image."; fi
-	if volume_keys_held; then rescue "Both volume buttons were held."; fi
+	if rescue_wanted; then rescue "Both volume buttons were held."; fi
 
 	modprobe -q btrfs
 	mkdir -p $PHONECTL_TOP

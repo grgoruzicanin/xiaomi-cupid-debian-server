@@ -1,6 +1,6 @@
 # Verification
 
-Version 1.0.0, kernel 7.3.11-4 and 7.3.11-6, tested on 25 and 26 December 2026 on one Xiaomi 12
+Version 1.0.0, kernels 7.3.11-4, -6 and -7, tested on 25 to 27 December 2026 on one Xiaomi 12
 ("cupid", 8/256 GB), with a USB-C fast charger and with a computer's USB port.
 
 "Phone" means observed on the real phone, with its log as evidence. "Test" means
@@ -25,21 +25,23 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | Power fails for longer | Phone: safe shutdown after 62 s, starts by itself when power returns |
 | Power returns during the shutdown | Phone: restarted by itself |
 | Emergency shutdown on an empty battery | Phone: shut down, stayed off, started by itself when charged |
-| Started on battery | Phone |
+| Started on battery | Phone: 3 minutes on battery, no countdown |
 | Off with the power button | Phone: stays off after unplugging and plugging in; button starts it |
 | Heat shutdown | Phone, with the limit lowered to 60 °C: shutdown, cooling in off mode, start by itself |
 | Throttling | Phone: full load settles at 79 to 80 °C |
 | Battery held between thresholds | Phone: 22 mA average while holding |
 | Slow charging | Phone: 532 mA on average at a setting of 500 mA, briefly up to 740 mA; none above 40 °C |
-| Kernel crash | Phone |
+| Processor clocks | Phone: every step measured with a counted loop, up to 1786, 2496 and 2842 MHz; no wrong results under changing load. The second-highest step of the two faster groups runs at their highest clock |
+| Kernel crash | Phone: restarts by itself, reachable again after 33 s |
 | Frozen kernel | Phone: hardware watchdog restarts it, reachable again within a minute |
 | Display, brightness, buttons, maintenance mode | Phone, also the display timeout |
 | Maintenance mode by itself after 5 minutes without network | Phone |
-| Rescue system with SSH login over USB | Phone: with a key and with the password; started with the volume buttons; disk opened, files read |
+| Rescue system with SSH login over USB | Phone: with a key and with the password; started with the volume buttons, also when pressed about a second late; disk opened, files read |
 | Wi-Fi | Phone: 5 GHz, about 630 Mbit/s |
-| Ethernet fails, Wi-Fi takes over, and back | Phone: Wi-Fi took over when a directly connected ASIX AX88179 adapter was unplugged; the way back is not recorded |
+| Ethernet fails, Wi-Fi takes over, and back | Phone: 0 of 136 pings lost with the adapter switched off and on in software. Cable pulled: changes over and back, about 6.5 s interruption without `ignore_routes_with_linkdown`, which is new and not yet measured here |
 | USB-C dock with its power supply | Phone: a powered Dell WD19TB charged it while a flash drive on the front USB-A port was detected and an Ethernet adapter was in use |
-| Restart on a computer's USB port | Phone |
+| Restart with the dock connected | Phone: Ethernet adapter and flash drive work again without replugging |
+| Restart on a computer's USB port | Phone: reachable again after 34 s; maintenance network works |
 | USB Ethernet adapter | Phone: UGREEN ASIX AX88179A on the rear Thunderbolt port of the dock: connected by DHCP, reached the internet, took priority over Wi-Fi |
 | USB drives | Phone: detected (Verbatim flash drive) and mounted while charging |
 | Bluetooth | Phone: BLE data transfer, tethering after a restart without re-pairing, stereo playback and reception plus headset microphone with PulseAudio |
@@ -48,15 +50,13 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | 10-bit and 4K video, resolution changes | Phone: identical to software decoding; 10 bit and resolution changes with GStreamer. Resolution changes need kernel 7.3.11-7, tested as a module on 7.3.11-6 |
 | Docker | Phone: containers with limits, port forwarding, access from the network; removed again |
 | Diagnostics report | Phone: 29 of 30 checks (no SIM); searched for passwords, keys, addresses and names |
-| Start time, memory, storage | Phone: about 18 s to start, about 600 MB in use; the clock is right |
+| Start time, memory, storage | Phone: about 20 s to start, about 600 MB in use; the clock is right |
 
 ## Not tested
 
 | Function | How to test |
 |---|---|
-| Processor clocks | Measure every step with a counted loop |
 | Mobile data and failover to it (the modem runs; no SIM card was available) | `docs/diagnostics.html`, "SIM card" |
-| Restart with the dock connected | Restart and check `lsusb` and `nmcli device` |
 
 ## Does not work
 

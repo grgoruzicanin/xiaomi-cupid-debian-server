@@ -104,6 +104,17 @@ def unsparse(data):
     return bytes(out)
 
 
+def test_unallocated_end_is_skipped(tmp_path):
+    raw = os.urandom(100 << 10) + bytes(28 << 10) + bytes(1 << 20)
+    (tmp_path / "raw").write_bytes(raw)
+    mksparse.convert(str(tmp_path / "raw"), str(tmp_path / "s"), 128 << 10)
+    disk = unsparse((tmp_path / "s").read_bytes())
+    assert disk[:128 << 10] == raw[:128 << 10] and disk[128 << 10:] == b"\xaa" * (1 << 20)
+    (tmp_path / "raw").write_bytes(raw[:-(1 << 20)] + b"x" + raw[-(1 << 20) + 1:])
+    with pytest.raises(SystemExit, match="behind"):
+        mksparse.convert(str(tmp_path / "raw"), str(tmp_path / "s"), 128 << 10)
+
+
 def test_wrong_target_release_is_refused(release, monkeypatch):
     monkeypatch.setattr(device, "PRODUCT", "another-phone")
     with pytest.raises(core.InstallError, match="not for"):

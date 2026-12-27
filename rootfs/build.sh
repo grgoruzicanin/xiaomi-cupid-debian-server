@@ -70,12 +70,18 @@ unpacked=$(du -sb "$root" | cut -f1)
 tar --numeric-owner --xattrs --xattrs-include='*' --sort=name -C "$root" -cf - . | zstd -q -T0 -15 -f -o "$out/rootfs.tar.zst"
 
 echo "== disk image"
+# Not --shrink: without unallocated space Btrfs may refuse even small files with
+# "no space left" before the first start has enlarged it.
 rm -f "$tmp/userdata.img"
 truncate -s 6G "$tmp/userdata.img"
 mkfs.btrfs -q -L phonectl -U 6375706d-6964-4c12-8450-000000000001 --rootdir "$tmp/top" \
-	--subvol rw:@a --subvol rw:@home --subvol rw:@srv --compress zstd:9 --shrink -m single -d single "$tmp/userdata.img"
+	--subvol rw:@a --subvol rw:@home --subvol rw:@srv --compress zstd:9 -m single -d single "$tmp/userdata.img"
 btrfs check --readonly "$tmp/userdata.img" >/dev/null
-python3 "$top/tools/mksparse.py" "$tmp/userdata.img" "$out/userdata.simg"
+# the end of the last area that Btrfs has given to data or metadata
+used=$(btrfs inspect-internal dump-tree -t dev "$tmp/userdata.img" |
+	awk '/ DEV_EXTENT /{gsub(/[()]/, ""); at = $6} / length /{if (at + $NF > end) end = at + $NF} END{printf "%d", end}')
+[ "$used" -gt 100000000 ] || { echo "cannot tell which part of the image is used" >&2; exit 1; }
+python3 "$top/tools/mksparse.py" "$tmp/userdata.img" "$out/userdata.simg" "$used"
 
 python3 "$top/tools/mkbundle.py" "$out" "$version" "$unpacked"
 ls -l "$out"

@@ -135,7 +135,8 @@ def main():
             break
     result = "in use" if ok else "not found, using Ubuntu's"
     print("Vendor Wi-Fi firmware: " + result, flush=True)
-    state.put(state.VAR, "wifi-firmware", {"result": result})
+    if ok:                              # otherwise try again at the next start
+        state.put(state.VAR, "wifi-firmware", {"result": result})
     return 0
 
 
