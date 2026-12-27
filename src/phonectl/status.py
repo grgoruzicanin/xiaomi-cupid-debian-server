@@ -27,6 +27,34 @@ class CpuMeter:
         return 100.0 * (1 - (idle - last[0]) / (total - last[1]))
 
 
+class NetMeter:
+    """Adds rx_rate and tx_rate, bytes per second, to the interfaces: the change
+    since the last call, None until there are two samples to compare."""
+    SHORTEST = 0.4      # s; draws in quick succession repeat the last result
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.reset()
+
+    def reset(self):
+        self.at, self.last, self.rates = None, {}, {}
+
+    def measure(self, nets):
+        now = self.clock()
+        if self.at is None or now - self.at >= self.SHORTEST:
+            self.rates = {}
+            for n in nets:
+                old = self.last.get(n["name"])
+                # smaller counters: the interface was removed and came back
+                if old and n["up"] and n["rx"] >= old[0] and n["tx"] >= old[1]:
+                    dt = now - self.at
+                    self.rates[n["name"]] = (n["rx"] - old[0]) / dt, (n["tx"] - old[1]) / dt
+            self.last = {n["name"]: (n["rx"], n["tx"]) for n in nets if n["up"]}
+            self.at = now
+        for n in nets:
+            n["rx_rate"], n["tx_rate"] = self.rates.get(n["name"], (None, None))
+
+
 def memory():
     m = {}
     for line in (hw.read("/proc/meminfo", "") or "").split("\n"):
@@ -107,9 +135,12 @@ def uptime():
         return 0.0
 
 
-def collect(cpu):
+def collect(cpu, net):
     power = state.get(state.RUN, "power.json")
+    if power.get("shutdown_at") is not None:    # powerd writes this only every few seconds
+        power["shutdown_in"] = max(0, int(power["shutdown_at"] - time.monotonic()))
     nets = networks()
+    net.measure(nets)
     for n in nets:
         if n["name"].startswith("wl"):
             n["signal"] = wifi_signal(n["name"])

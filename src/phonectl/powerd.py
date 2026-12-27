@@ -146,7 +146,8 @@ class Daemon:
             "mode": self.charge.mode, "limit_ma": self.charge.sent, "battery": b, "temps": temps,
             "throttle": round(self.level, 2), "stopping": self.stopping,
             "armed": self.power.armed, "lost_at": self.power.lost_at,
-            "shutdown_in": None if left is None else int(left)})
+            "shutdown_in": None if left is None else int(left),
+            "shutdown_at": None if left is None else now + left})
         if show:                        # after the state, so that the display shows it
             self.wake(show)
         if stop:

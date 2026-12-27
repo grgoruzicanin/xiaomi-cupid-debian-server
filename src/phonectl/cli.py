@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -14,16 +15,18 @@ def fail(msg):
 
 
 def cmd_status(a):
-    cpu = status.CpuMeter()
+    cpu, net = status.CpuMeter(), status.NetMeter()
     cpu.percent()
+    net.measure(status.networks())
     time.sleep(0.5)
-    s = status.collect(cpu)
+    s = status.collect(cpu, net)
     if a.json:
         print(json.dumps(s, indent=2))
         return
-    width = min(60, os.get_terminal_size().columns if sys.stdout.isatty() else 60)
-    lines = [x.rstrip() for x in tui.render(s, config.Config(), width, 60)]
-    text = "\n".join(lines[:-1])
+    # shutil also knows what to do when a terminal reports a width of 0
+    width = min(60, shutil.get_terminal_size().columns if sys.stdout.isatty() else 60)
+    lines = [x.rstrip() for x in tui.render(s, config.Config(), width)]
+    text = "\n".join(lines)
     if not sys.stdout.isatty():
         import re
         text = re.sub("\033\\[[0-9;]*m", "", text)

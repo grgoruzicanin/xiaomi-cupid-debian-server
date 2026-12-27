@@ -47,10 +47,11 @@ class Panel:
         self.cfg, self.screen, self.clock = cfg, screen, clock
         self.run = run or (lambda *cmd: subprocess.run(cmd, check=False))
         self.buttons = Buttons(cfg)
-        self.cpu = status.CpuMeter()
+        self.cpu, self.net = status.CpuMeter(), status.NetMeter()
         self.standby = standby
         self.off_at = None
         self.next_draw = 0.0
+        self.counting = False       # a countdown is on the display
         self.stopping = False
         self.events = []            # when cable changes turned the display on
 
@@ -59,6 +60,7 @@ class Panel:
         now = self.clock()
         if not self.screen.on:
             self.cpu.percent()          # start of the first measuring interval
+            self.net.reset()
         self.screen.power(True)
         t = self.cfg["display.timeout"] if seconds is None else seconds
         self.off_at = now + t if t else None
@@ -88,22 +90,22 @@ class Panel:
         self.screen.check()
         w, h = self.screen.size()
         m = self.maintenance_state()
+        self.counting = False
         if self.stopping:
-            lines = tui.message("SHUTTING DOWN", ["Release the button."], w, h, tui.RED)
+            lines = tui.shutting_down(w, h)
         elif self.standby:
-            b = hw.battery()
             why = state.get(state.RUN, "standby.json").get("reason")
-            text = [f"Battery {tui.num(b['soc'])} %", "",
-                    {"overheat": "Starts when it has cooled down.",
-                     "battery-empty": "Starts when it is charged."}.get(why, "Press power to start.")]
-            lines = tui.message("SERVER IS OFF", text, w, h, tui.CYAN)
+            lines = tui.standby(why, hw.battery(), hw.temperatures(), self.cfg, w, h)
         elif m:
             if m.get("until"):
                 m["remaining"] = max(0, m["until"] - time.time())
-            m["addresses"] = [(n["name"], n["ip"]) for n in status.networks() if n["ip"]]
-            lines = tui.maintenance(m, w, h)
+            self.net.reset()            # no rates on this screen: measure anew afterwards
+            m["networks"] = status.networks()
+            lines = tui.maintenance(m, self.cfg, w, h)
         else:
-            lines = tui.render(status.collect(self.cpu), self.cfg, w, h)
+            s = status.collect(self.cpu, self.net)
+            self.counting = s["power"].get("shutdown_in") is not None
+            lines = tui.render(s, self.cfg, w, h)
         self.screen.draw(lines)
 
     # --- gestures ------------------------------------------------------------
@@ -149,7 +151,7 @@ class Panel:
             self.sleep()
         if self.screen.on and now >= self.next_draw:
             self.draw()
-            self.next_draw = now + self.cfg["display.refresh"]
+            self.next_draw = now + (1 if self.counting else self.cfg["display.refresh"])
         due = [t for t in (self.buttons.next_deadline(), self.off_at, self.next_draw if self.screen.on else None)
                if t is not None]
         return max(0.0, min(due) - self.clock()) if due else None

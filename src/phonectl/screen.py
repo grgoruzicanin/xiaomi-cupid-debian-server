@@ -52,7 +52,7 @@ class Screen:
         self.fd = os.open(tty, os.O_RDWR | os.O_NOCTTY)
 
     def setup(self):
-        """Large font, no cursor, no kernel messages and no blanking by the console."""
+        """Large font, UTF-8, no cursor, no kernel messages and no blanking by the console."""
         subprocess.run(["setfont", "-C", self.tty, "-d", FONT], check=False)
         try:
             hw.write("/proc/sys/kernel/printk", "1 4 1 7")
@@ -62,7 +62,7 @@ class Screen:
             a = termios.tcgetattr(self.fd)      # buttons and keyboards must not write on the display
             a[3] &= ~(termios.ECHO | termios.ICANON)
             termios.tcsetattr(self.fd, termios.TCSANOW, a)
-        os.write(self.fd, b"\033[9;0]\033[14;0]\033[?25l\033[2J\033[H")
+        os.write(self.fd, b"\033%G\033[9;0]\033[14;0]\033[?25l\033[2J\033[H")
         self.shown = []
         self.cells = self.size()
 

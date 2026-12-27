@@ -1,5 +1,6 @@
 # initramfs-tools boot script, selected with boot=phonectl
 . /usr/lib/phonectl/phonectl-select.sh
+. /usr/lib/phonectl/phonectl-screen.sh
 
 PHONECTL_TOP=/run/phonectl-top
 PHONECTL_DEV=/dev/disk/by-partlabel/userdata
@@ -11,14 +12,12 @@ arg() { # value of a kernel parameter
 
 flag() { grep -qE "(^| )$1( |\$)" /proc/cmdline; }
 
-screen() { # title and lines on the display
-	title=$1
-	shift
-	{
-		printf '\033[2J\033[H\n \033[1;33m%s\033[0m\n\n' "$title" # clear of the round corners
-		printf ' %s\n' "$@"
-	} >/dev/tty1 2>/dev/null
-	echo "phonectl: $title: $1" >/dev/kmsg
+display() { # function of phonectl-screen.sh and its arguments
+	"$@" >/dev/tty1 2>/dev/null
+}
+
+start_usb() { # sets err to the reason if there is no network over the cable
+	if err=$(usb-net start 2>&1); then err=; else err=$(echo "${err:-USB network failed}" | tail -n1); fi
 }
 
 volume_keys_held() {
@@ -66,9 +65,9 @@ web_server() { # for the installer, over the cable only: kernel log, restart int
 rescue() { # reason
 	dmesg -n 1
 	reason=$1
+	echo "phonectl: rescue system: $reason" >/dev/kmsg
 	setfont -d -C /dev/tty1 /usr/share/consolefonts/rescue.psf.gz 2>/dev/null
-	err=
-	err=$(usb-net start 2>&1) || true
+	start_usb
 	web_server
 	mkdir -p /run/rescue /rescue/.ssh
 	chmod 700 /rescue /rescue/.ssh
@@ -97,20 +96,7 @@ rescue() { # reason
 		dropbear -E $only_keys -j -k -r /run/rescue/host_key -p 172.16.42.1:22 2>/run/rescue/dropbear.log || login=
 	fi
 	[ -s /run/rescue/host_key ] || login=
-	if [ -n "$login" ]; then
-		fingerprint=$(cat /run/rescue/fingerprint)
-		screen "RESCUE SYSTEM" "$reason" "" "1. Connect the USB cable to a" "   computer." "2. Run:" "" \
-			"   ssh root@172.16.42.1" "   Login: $login" "" \
-			"Host key (ED25519):" "$(echo "$fingerprint" | cut -c1-25)" "$(echo "$fingerprint" | cut -c26-)" "" \
-			"Commands there:" " phonectl-mount      open the disk" \
-			" reboot-to bootloader" "                  USB installation" " reboot -f" "" "$err" "" \
-			"Restarts by itself after" "10 minutes without a login."
-	else
-		screen "RESCUE SYSTEM" "$reason" "" "No login is stored on this" "phone. Install it again over" \
-			"USB: connect the cable and start" "the installer on a computer." "" \
-			"If it does not find the phone," "hold Volume down and Power until" "FASTBOOT shows." "" \
-			"$err" "" "Restarts by itself after" "10 minutes."
-	fi
+	display rescue_screen "$reason" "$login" "$(cat /run/rescue/fingerprint 2>/dev/null)" "$err"
 	idle=0
 	while [ $idle -lt 60 ]; do
 		sleep 10

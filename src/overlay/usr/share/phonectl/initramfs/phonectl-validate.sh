@@ -49,7 +49,8 @@ validate() {
 	dmesg -n 1 # the display is for the result
 	mkdir -p $W
 	setfont -d -C /dev/tty1 /usr/share/consolefonts/rescue.psf.gz 2>/dev/null
-	screen "HARDWARE CHECK" "Nothing is written to the phone."
+	echo "phonectl: hardware check" >/dev/kmsg
+	display checking_screen
 	{
 		echo "PHONECTL-VALIDATION 1"
 		echo "info kernel: $(uname -r)"
@@ -69,11 +70,9 @@ validate() {
 	v_watchdog >/dev/null 2>&1 && info watchdog "$(v_watchdog)" || info watchdog "not available"
 	info "kernel errors" "$(dmesg -r | grep -cE '^<[0-3]>')"
 	echo "END" >>$R
-	err=$(usb-net start 2>&1)
+	start_usb
 	web_server
-	screen "HARDWARE CHECK" "$(grep -c '^ok' $R) passed, $(grep -c '^FAIL' $R) failed" "" \
-		"$(grep '^FAIL' $R | cut -c1-32)" "$err" "" "Continue on the computer." "" "Nothing was written. The phone" \
-		"restarts in 10 minutes."
+	display result_screen $R "$err"
 	sleep 600
 	reboot -f
 }

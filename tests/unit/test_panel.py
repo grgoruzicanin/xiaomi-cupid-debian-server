@@ -1,3 +1,8 @@
+import copy
+import os
+import re
+import subprocess
+
 import pytest
 from phonectl import screen, state, status, tui
 from phonectl.buttons import DOWN, POWER, UP, Buttons
@@ -78,7 +83,7 @@ class FakeScreen:
 @pytest.fixture
 def panel(cfg, tmp_path, monkeypatch):
     monkeypatch.setattr(state, "RUN", str(tmp_path / "run"))
-    monkeypatch.setattr(status, "collect", lambda cpu: SAMPLE)
+    monkeypatch.setattr(status, "collect", lambda cpu, net: SAMPLE)
     now = {"t": 0.0}
     ran = []
     p = Panel(cfg, FakeScreen(), run=lambda *c: ran.append(" ".join(c)), clock=lambda: now["t"])
@@ -210,32 +215,206 @@ SAMPLE = {
     "slot": "a", "trial": False}
 
 
+def text(lines):
+    return re.sub("\033\\[[0-9;]*m", "", "\n".join(lines))
+
+
+def on_battery(**power):
+    s = copy.deepcopy(SAMPLE)
+    s["battery"].update(external=False, usb=0)
+    s["power"].update(mode="battery", **power)
+    return s
+
+
 def test_screen_always_fits(cfg):
-    import copy
     empty = copy.deepcopy(SAMPLE)
     empty["battery"] = dict.fromkeys(empty["battery"])
     empty["temps"] = dict.fromkeys(empty["temps"])
     empty.update(power={}, cpu=None, networks=[], memory={"total_kb": 0, "used_kb": 0},
                  disk={"total": 0, "used": 0})
-    loss = copy.deepcopy(SAMPLE)
-    loss["battery"].update(external=False, usb=0)
-    loss["power"].update(shutdown_in=42, mode="battery", throttle=0.5)
-    for s in (SAMPLE, empty, loss):
-        for w, h in ((33, 37), (67, 75), (24, 20)):
+    alarms = [{**empty, "power": {"stopping": why}} for why in tui.ALARMS]
+    for s in (SAMPLE, empty, on_battery(shutdown_in=42, throttle=0.5), on_battery(shutdown_in=4200), *alarms):
+        for w, h in ((31, 35), (67, 75), (24, 20)):
             lines = tui.render(s, cfg, w, h)
             assert len(lines) == h and all(tui.plain_len(x) == w for x in lines)
-    assert "POWER LOST, off in 42s" in "".join(tui.render(loss, cfg, 33, 37))
-    full = "".join(tui.render(SAMPLE, cfg, 33, 37))
-    assert all(x in full for x in ("192.168.8.104", "192.168.8.105", "10.22.1.9", "slot a", "62%"))
+    full = text(tui.render({**SAMPLE, "trial": True}, cfg, 31, 35))
+    assert all(x in full for x in ("192.168.8.104", "192.168.8.105", "10.22.1.9", "62%", "50-70%", "On trial, slot A"))
+    assert "2001:" not in full          # there is IPv4
+    assert "slot" not in text(tui.render(SAMPLE, cfg, 31, 35))
 
 
-def test_maintenance_screen_fits():
-    info = {"host": "home-server", "user": "admin", "usb": "172.16.42.1", "remaining": 3500,
-            "addresses": [("usb0", "172.16.42.1"), ("wlp1s0", "192.168.8.104")],
-            "fingerprint": "SHA256:" + "x" * 43}
-    lines = tui.maintenance(info, 33, 37)
-    assert len(lines) == 37 and all(tui.plain_len(x) == 33 for x in lines)
-    assert "ssh admin@172.16.42.1" in "".join(lines)
+def test_missing_values_look_the_same(cfg):
+    s = copy.deepcopy(SAMPLE)
+    s["battery"]["input_mv"] = None
+    s.update(cpu=None, temps={}, disk={"total": 0, "used": 0}, memory={"total_kb": 0, "used_kb": 0})
+    screens = [tui.render(s, cfg, 31, 35), tui.standby("overheat", {"soc": None}, {}, cfg, 31, 35),
+               tui.standby("user", {"soc": None}, {}, cfg, 31, 35)]
+    for out in map("".join, screens):
+        assert out.count("--") == out.count(f"{tui.GREY}--{tui.RESET}") > 0
+
+
+def test_terminal_output_is_as_long_as_its_content(cfg):
+    s = {**SAMPLE, "networks": nets(*(f"10.0.0.{i}" for i in range(40)))}
+    out = text(tui.render(s, cfg, 60)).split("\n")
+    assert out[-1].startswith("↓") and "10.0.0.39" in out[-2]       # nothing left out, nothing added
+    long = nets("2001:db8:aa12:34ff:ec15:9eff:fe42:8210")
+    for width in (0, 1, 5):         # must come to an end
+        assert tui.render({**SAMPLE, "networks": long}, cfg, width)
+
+
+def test_countdown(cfg):
+    near = text(tui.render(on_battery(shutdown_in=42), cfg, 31, 35))
+    assert "Off in 42s" in near and "NETWORK" not in near
+    far = text(tui.render(on_battery(shutdown_in=758), cfg, 31, 35))
+    assert "Off in 12m 38s" in far and "NETWORK" in far
+    terminal = text(tui.render(on_battery(shutdown_in=42), cfg, 60))
+    assert "Off in 42s" in terminal and "NETWORK" in terminal and "Hold" not in terminal
+
+
+def test_shutdown_names_the_cause_and_the_way_back(cfg):
+    hot = copy.deepcopy(SAMPLE)
+    hot["power"]["stopping"] = "overheat"
+    hot["temps"].update(cpu=70, battery=53)
+    out = text(tui.render(hot, cfg, 31, 35))
+    assert "Battery 53°C" in out and "CPU" not in out and "Starts below 40°C." in out
+    out = text(tui.render(on_battery(stopping="battery-empty"), cfg, 31, 35))
+    assert "Connect a charger." in out and "Starts at 15%." in out
+    assert "Starts when power returns." in text(tui.render(on_battery(stopping="power-loss"), cfg, 31, 35))
+
+
+def test_standby_screen(cfg):
+    b, temps = {"soc": 56}, {"cpu": 47.0, "pmic": 52.0, "battery": None}
+    assert "Press Power to start." in text(tui.standby("user", b, temps, cfg, 31, 35))
+    assert "Starts at 15%." in text(tui.standby("battery-empty", b, temps, cfg, 31, 35))
+    assert "Temperature 52°C" in text(tui.standby("overheat", b, temps, cfg, 31, 35))
+    lines = tui.standby("overheat", {"soc": None}, {}, cfg, 31, 35)
+    assert len(lines) == 35 and "--" in text(lines)
+
+
+def nets(*addresses):
+    return [{"name": f"eth{i}", "up": True, "ip": None if ":" in a else a, "ip6": a if ":" in a else None}
+            for i, a in enumerate(addresses)]
+
+
+def test_many_networks(cfg):
+    def rows(n, room):
+        return text(tui.network_rows(nets(*(f"10.0.0.{i}" for i in range(n))), cfg, 31, room)).split("\n")
+    assert len(rows(3, 6)) == 6
+    assert len(rows(3, 5)) == 3 and "↓" not in "".join(rows(3, 5))      # addresses are worth more than rates
+    assert rows(9, 5)[-1] == "+ 5 more" and len(rows(9, 5)) == 5
+    assert rows(2, -3) == ["+ 2 more"]
+
+
+def test_ipv6_only_without_ipv4(cfg):
+    long = "2001:db8:aa12:34ff:ec15:9eff:fe42:8210"
+    out = text(tui.network_rows(nets(long), cfg, 31, 9))
+    assert out.replace("\n", "").count(long) == 1
+    assert "No IPv4" in text(tui.network_rows(nets(long, "10.0.0.2"), cfg, 31, 9))
+
+
+def test_permanent_usb_network_is_always_listed(cfg):
+    assert "usb0" not in text(tui.network_rows([], cfg, 31, 9))
+    cfg["maintenance.usb_network"] = "always"
+    assert "No link" in text(tui.network_rows([], cfg, 31, 9))
+
+
+def test_rates():
+    now = [0.0]
+    m = status.NetMeter(clock=lambda: now[0])
+
+    def at(t, rx, tx=0, up=True):
+        now[0] = t
+        n = {"name": "eth0", "up": up, "rx": rx, "tx": tx}
+        m.measure([n])
+        return n["rx_rate"], n["tx_rate"]
+    assert at(0, 1000) == (None, None)
+    assert at(2, 5000, 100) == (2000, 50)
+    assert at(2.1, 9000, 100) == (2000, 50)         # too soon for a new one
+    assert at(4, 5000, 100) == (0, 0)
+    assert at(6, 10) == (None, None)                # new counters
+    assert at(8, 20, up=False) == (None, None) and at(10, 30) == (None, None)       # was down in between
+    m.reset()
+    assert at(12, 40) == (None, None)
+    assert [tui.rate(v) for v in (None, 0, 999.6, 840e3, 12.4e6, 99.96e6, 999.6e6)] == \
+        ["--", "0 B/s", "1 kB/s", "840 kB/s", "12.4 MB/s", "100 MB/s", "1.0 GB/s"]
+
+
+def test_countdown_is_live(monkeypatch):
+    """powerd writes its state every few seconds only."""
+    monkeypatch.setattr(state, "get", lambda d, name: {"shutdown_in": 60, "shutdown_at": 142.5}
+                        if name == "power.json" else {})
+    monkeypatch.setattr(status.time, "monotonic", lambda: 100.0)
+    assert status.collect(status.CpuMeter(), status.NetMeter())["power"]["shutdown_in"] == 42
+
+
+def test_countdown_is_drawn_every_second(panel, monkeypatch):
+    panel.wake()
+    assert panel.tick() == 2
+    monkeypatch.setattr(status, "collect", lambda cpu, net: on_battery(shutdown_in=42))
+    panel.wake()
+    assert panel.tick() == 1
+
+
+def maintenance(cfg, **changes):
+    info = {"user": "admin", "usb": "172.16.42.1", "error": None, "ssh": True, "remaining": 3500,
+            "networks": nets("172.16.42.1", "192.168.8.104"), "fingerprint": "SHA256:" + "x" * 43, **changes}
+    lines = tui.maintenance(info, cfg, 31, 35)
+    assert len(lines) == 35 and all(tui.plain_len(x) == 31 for x in lines)
+    return text(lines)
+
+
+def test_maintenance_screen(cfg):
+    out = maintenance(cfg)
+    assert "ssh admin@172.16.42.1" in out and out.count("172.16.42.1") == 1 and "192.168.8.104" in out
+    assert out.count("x") == 43 + out.count("Exit")
+    assert "No timeout" in maintenance(cfg, remaining=None)
+    out = maintenance(cfg, usb=None, error="usb-net: DHCP server failed")
+    assert "DHCP server failed" in out and "ssh admin@192.168.8.104" not in out     # eth0 comes first
+    assert "ssh admin@172.16.42.1" in out
+    out = maintenance(cfg, usb=None, ssh=False)
+    assert "SSH failed to start" in out and "ssh admin" not in out and "rescue" in out
+    assert "rescue" in maintenance(cfg, usb=None, error="usb-net: no USB device controller", networks=[])
+
+
+def test_maintenance_never_cuts_what_has_to_be_typed(cfg):
+    user = "a-very-long-user-name-of-32-char"
+    many = nets(*(f"10.0.0.{i}" for i in range(20)))
+    for changes in ({}, {"usb": None, "error": "usb-net: DHCP server failed"}):
+        out = maintenance(cfg, user=user, networks=many, **changes)
+        flat = re.sub(r"\s", "", out)
+        assert f"ssh{user}@" in flat and "x" * 43 in flat and "more" in out and "Hold Power" in out
+
+
+BOOT = os.path.join(os.path.dirname(__file__), "../../src/overlay/usr/share/phonectl/initramfs/phonectl-screen.sh")
+
+
+def boot_screen(*args):
+    r = subprocess.run(["sh", "-c", '. "$0"; "$@"', BOOT, *args], capture_output=True, text=True, check=True)
+    assert not r.stderr
+    out = re.sub("\033(%G|\\[[?0-9;]*[A-Za-z])", "", r.stdout)
+    assert all(len(x) <= 32 for x in out.split("\n")) and len(out.split("\n")) < 36
+    return out
+
+
+def test_rescue_screen():
+    key = "SHA256:" + "k" * 24 + "y" * 19
+    out = boot_screen("rescue_screen", "System @a is incomplete.", "SSH key or password", key, "")
+    assert all(x in out for x in ("ssh root@172.16.42.1", "SSH key or password", "k" * 24 + "\n", "y" * 19 + "\n",
+                                  "reboot-to bootloader", "without a login."))
+    out = boot_screen("rescue_screen", "Requested by the system.", "", "", "")
+    assert "No stored login" in out and "USB INSTALL" in out and "ssh" not in out and "without" not in out
+    out = boot_screen("rescue_screen", "Requested by the system.", "SSH key", key, "usb-net: DHCP server failed")
+    assert "DHCP server failed" in out and "ssh" not in out and "FASTBOOT" in out
+
+
+def test_hardware_check_screen(tmp_path):
+    report = tmp_path / "report.txt"
+    report.write_text("PHONECTL-VALIDATION 1\ninfo slot: _a\nok   cpu: 8 cores\nok   usb: a600000.usb\nEND\n")
+    assert "Read only." in boot_screen("checking_screen")
+    assert "All 2 checks passed" in boot_screen("result_screen", str(report), "")
+    report.write_text("ok   cpu: 8 cores\nFAIL device: \nFAIL buttons: " + "gpio-keys " * 9 + "\nEND\n")
+    out = boot_screen("result_screen", str(report), "usb-net: no USB device controller (is the port in host mode?)")
+    assert "2 of 3 checks failed" in out and "gpio-keys" in out and "Check USB and retry" in out
 
 
 def test_font_is_restored_after_a_console_reset(monkeypatch):

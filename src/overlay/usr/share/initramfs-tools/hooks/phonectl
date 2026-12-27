@@ -4,7 +4,7 @@
 . /usr/share/initramfs-tools/hook-functions
 set -e
 mkdir -p "$DESTDIR/usr/lib/phonectl" "$DESTDIR/etc" "$DESTDIR/usr/share/consolefonts" "$DESTDIR/mnt"
-cp /usr/share/phonectl/initramfs/phonectl-select.sh /usr/share/phonectl/initramfs/phonectl-validate.sh "$DESTDIR/usr/lib/phonectl/"
+cp /usr/share/phonectl/initramfs/phonectl-*.sh "$DESTDIR/usr/lib/phonectl/"
 /usr/bin/python3 -c 'from phonectl import device; print(device.COMPATIBLE, device.SOC_ID, device.SOC)' \
 	>"$DESTDIR/usr/lib/phonectl/device"
 copy_exec /usr/lib/phonectl/usb-net /usr/bin/usb-net

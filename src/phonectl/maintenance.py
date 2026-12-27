@@ -43,13 +43,15 @@ def main():
     cfg = Config()
     r = usbnet("start")
     error = None if r.returncode == 0 else (r.stderr.strip().split("\n")[-1] or "USB network failed")
-    error = error or ensure_ssh()
-    if error:
-        log(error)
+    ssh_error = ensure_ssh()        # without USB there may still be a network
+    for e in (error, ssh_error):
+        if e:
+            log(e)
     limit = cfg["maintenance.timeout"]
     user = state.get(state.VAR, "seed.json").get("user", {}).get("name", "USER")
     state.put(state.RUN, FILE, {
-        "user": user, "usb": None if error else ADDRESS, "fingerprint": fingerprint(), "error": error,
+        "user": user, "usb": None if error or ssh_error else ADDRESS, "fingerprint": fingerprint(),
+        "error": error, "ssh": not ssh_error,
         "until": time.time() + limit if limit else None})
     wake(ALERT)
     log("maintenance mode on")
