@@ -8,7 +8,8 @@ if [ "$1" = configure ]; then
 	if [ -d /run/systemd/system ]; then
 		systemctl daemon-reload
 		systemd-tmpfiles --create phonectl.conf
-		systemctl try-reload-or-restart phonectl-powerd.service phonectl-panel.service || true
+		# not a reload, that keeps the old code; a running countdown survives it
+		systemctl try-restart phonectl-powerd.service phonectl-panel.service || true
 		update-initramfs -u
 	fi
 fi
