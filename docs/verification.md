@@ -1,10 +1,10 @@
 # Verification
 
-Version 1.0.0, kernels 7.3.11-4, -6 and -7, tested on 25 to 27 December 2026 on one Xiaomi 12
+Version 1.0.0, kernels 7.3.11-4, -6 and -7, tested on 25 to 28 December 2026 on one Xiaomi 12
 ("cupid", 8/256 GB), with a USB-C fast charger and with a computer's USB port.
 
 "Phone" means observed on the real phone, with its log as evidence. "Test" means
-an automated test (`tests/`). Open tests are listed under "Not tested".
+an automated test (`tests/`).
 
 ## Works
 
@@ -39,6 +39,8 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | Rescue system with SSH login over USB | Phone: with a key and with the password; started with the volume buttons, also when pressed about a second late; disk opened, files read |
 | Wi-Fi | Phone: 5 GHz, about 630 Mbit/s |
 | Ethernet fails, Wi-Fi takes over, and back | Phone: 0 of 136 pings lost with the adapter switched off and on in software. Cable pulled: changes over and back, about 6.5 s interruption without `ignore_routes_with_linkdown`, which is new and not yet measured here |
+| Mobile data | Phone: Telemach (Croatia) SIM without PIN, 4G/5G; reconnects after a restart. ModemManager crashed once on a manual reconnect and recovered by itself in 30 s |
+| Wi-Fi fails, mobile data takes over, and back | Phone: 1 of 271 pings lost with Wi-Fi switched off and on in software |
 | USB-C dock with its power supply | Phone: a powered Dell WD19TB charged it while a flash drive on the front USB-A port was detected and an Ethernet adapter was in use |
 | Restart with the dock connected | Phone: Ethernet adapter and flash drive work again without replugging |
 | Restart on a computer's USB port | Phone: reachable again after 34 s; maintenance network works |
@@ -49,14 +51,8 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | Hardware video encoding | Phone: H.264 and HEVC; four 1080p jobs in parallel |
 | 10-bit and 4K video, resolution changes | Phone: identical to software decoding; 10 bit and resolution changes with GStreamer. Resolution changes need kernel 7.3.11-7, tested as a module on 7.3.11-6 |
 | Docker | Phone: containers with limits, port forwarding, access from the network; removed again |
-| Diagnostics report | Phone: 29 of 30 checks (no SIM); searched for passwords, keys, addresses and names |
+| Diagnostics report | Phone: 30 of 30 checks; searched for passwords, keys, addresses and names |
 | Start time, memory, storage | Phone: about 20 s to start, about 600 MB in use; the clock is right |
-
-## Not tested
-
-| Function | How to test |
-|---|---|
-| Mobile data and failover to it (the modem runs; no SIM card was available) | `docs/diagnostics.html`, "SIM card" |
 
 ## Does not work
 
