@@ -19,6 +19,7 @@ an automated test (`tests/`).
 | Reinstallation over SSH | Phone, through the browser page: 53 s with the restart; `/home`, `/srv` and SSH identity kept |
 | Interrupted upload | Phone: running system unchanged, partial file removed |
 | Update that does not start | Phone: three starts cut short, previous image restored on the fourth |
+| Kernel that cannot start at all | Phone: the bootloader gave up after five attempts and started the previous version, 56 s in total |
 | Update that starts but whose SSH is broken | Phone: noticed, previous system back after the deadline (120 s for the test, default 600 s) |
 | Rollback, back and forth | Phone |
 | Power fails and returns within 60 s | Phone: 38 s on battery, countdown cancelled |
@@ -38,9 +39,9 @@ an automated test (`tests/`).
 | Maintenance mode by itself after 5 minutes without network | Phone |
 | Rescue system with SSH login over USB | Phone: with a key and with the password; started with the volume buttons, also when pressed about a second late; disk opened, files read |
 | Wi-Fi | Phone: 5 GHz, about 630 Mbit/s |
+| Mobile data | Phone: Telemach (Croatia) SIM without PIN, 4G/5G |
+| Wi-Fi fails, mobile data takes over, and back | Phone: 1 of 271 pings lost |
 | Ethernet fails, Wi-Fi takes over, and back | Phone: 0 of 136 pings lost with the adapter switched off and on in software. Cable pulled: changes over and back, about 6.5 s interruption without `ignore_routes_with_linkdown`, which is new and not yet measured here |
-| Mobile data | Phone: Telemach (Croatia) SIM without PIN, 4G/5G; reconnects after a restart. ModemManager crashed once on a manual reconnect and recovered by itself in 30 s |
-| Wi-Fi fails, mobile data takes over, and back | Phone: 1 of 271 pings lost with Wi-Fi switched off and on in software |
 | USB-C dock with its power supply | Phone: a powered Dell WD19TB charged it while a flash drive on the front USB-A port was detected and an Ethernet adapter was in use |
 | Restart with the dock connected | Phone: Ethernet adapter and flash drive work again without replugging |
 | Restart on a computer's USB port | Phone: reachable again after 34 s; maintenance network works |
@@ -58,5 +59,3 @@ an automated test (`tests/`).
 
 - **No real battery bypass.** The charger only accepts an input current limit; the
   software uses it to keep the battery current near zero.
-- **The bootloader does not count failed starts** (counter unchanged after three).
-  A kernel that cannot start at all has to be replaced over USB.

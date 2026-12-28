@@ -20,7 +20,7 @@
 <ul>
 <li>A crash that the kernel notices, and a frozen processor, lead to a restart after 10 seconds.</li>
 <li>If the whole system freezes, the hardware watchdog restarts the phone after about 30 seconds.</li>
-<li id="counter"><b>The bootloader does not count failed starts.</b> Its try counter stayed unchanged over several failed starts with the cable connected. Broken updates are undone by this system itself, as soon as its kernel runs. A kernel that cannot run at all has to be replaced over USB.</li>
+<li id="counter"><b>The bootloader counts failed starts</b> of a version on trial. After five it gives up and starts the previous version from the other boot partition. It does not count for a version that has already proven itself: if that one stops starting, install over USB.</li>
 <li>The memory for crash messages does not survive a reset on this phone. The log of a crash is therefore often missing.</li>
 </ul>
 <h2 id="other">Other</h2>

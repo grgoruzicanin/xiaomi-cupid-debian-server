@@ -29,6 +29,7 @@ from . import bootimg, device, gpt, hw, state
 TOP = "/run/phonectl/top"
 STATE = "boot-state"
 TRIES = 3
+MISC = "/dev/disk/by-partlabel/misc"
 KEYS = ("active", "previous", "image", "good_len", "good_sha", "trial", "trial_image", "trial_net", "tries", "failed")
 
 
@@ -55,8 +56,8 @@ def format_state(s):
 class Slots:
     """All persistent boot changes. Paths can be replaced for tests."""
 
-    def __init__(self, top=TOP, disk=None, part="/dev/disk/by-partlabel/boot_{}", cmdline=None):
-        self.top, self.part = top, part
+    def __init__(self, top=TOP, disk=None, part="/dev/disk/by-partlabel/boot_{}", cmdline=None, misc=MISC):
+        self.top, self.part, self.misc = top, part, misc
         self.table = gpt.Table(disk or gpt.boot_disk())
         self.cur = self.table.active()
         self.alt = "b" if self.cur == "a" else "a"
@@ -126,6 +127,26 @@ class Slots:
         if self.read_image(slot) != data:
             raise SlotError(f"boot_{slot} did not read back as written")
 
+    def clear_recovery_request(self):
+        """Android asks for its recovery with a command in the misc partition, which
+        only that recovery removes. While it is there, the bootloader treats every
+        start as a recovery start and does not count failed ones."""
+        try:
+            fd = os.open(self.misc, os.O_RDWR | getattr(os, "O_BINARY", 0))
+        except FileNotFoundError:
+            return False
+        try:
+            command = os.read(fd, 32)
+            if command.split(b"\0")[0] not in (b"boot-recovery", b"boot-fastboot"):
+                return False
+            os.lseek(fd, 0, 0)
+            if os.write(fd, bytes(len(command))) != len(command):
+                raise SlotError("short write to misc")
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        return True
+
     # --- operations ------------------------------------------------------------
     def running_image(self):
         return bootimg.image_id(self.cmdline)
@@ -141,6 +162,7 @@ class Slots:
         new_id = bootimg.image_id(new["cmdline"])
         if not new["ok"] or not new_id:
             raise SlotError("not a boot image of this project")
+        self.clear_recovery_request()   # or the bootloader does not count the tries
         if waiting:                     # not booted yet: only the new image changes
             good = self.read_image(self.alt)
             if hashlib.sha256(good).hexdigest() != s["good_sha"]:

@@ -24,6 +24,7 @@ class Phone:
         for s in "ab":
             (tmp / f"boot_{s}").write_bytes(image("1.0.v1").ljust(300000, b"\xff"))
         (tmp / "boot-state").write_text("active=@a\nimage=1.0.v1\n")
+        (tmp / "misc").write_bytes(b"boot-recovery".ljust(4096, b"\0") + b"rest")
         self.broken, self.unhealthy = set(), set()
         self.running = self.root = None
         self.switched = False
@@ -32,7 +33,8 @@ class Phone:
         mounts = self.tmp / "mountinfo"
         mounts.write_text(f"1 0 0:1 /{self.root} / rw - btrfs /dev/sda38 rw\n")
         self.mp.setenv("PHONECTL_MOUNTS", str(mounts))
-        return slots.Slots(str(self.tmp), self.disk, str(self.tmp / "boot_{}"), f"x phonectl.image={self.running}")
+        return slots.Slots(str(self.tmp), self.disk, str(self.tmp / "boot_{}"), f"x phonectl.image={self.running}",
+                           str(self.tmp / "misc"))
 
     def raw_attrs(self, slot, **kw):
         """what the bootloader itself may do, including the slot switch"""
@@ -60,7 +62,8 @@ class Phone:
                     assert b["successful"] and not b["unbootable"], "phone would stay in fastboot"
                     self.switch()
                     continue
-                self.raw_attrs("a", retry=at["retry"] - 1)
+                if not (self.tmp / "misc").read_bytes().startswith(b"boot-"):   # recovery starts do not count
+                    self.raw_attrs("a", retry=at["retry"] - 1)
             # The bootloader stops in fastboot on a damaged image, it does not retry
             p = bootimg.parse((self.tmp / "boot_a").read_bytes())
             assert p["ok"], "phone would stay in fastboot"
@@ -128,6 +131,19 @@ def test_kernel_that_never_starts(phone):
     assert phone.slots().start_trial(image("1.0.v3"), "@b") and phone.boot() and phone.running == "1.0.v3"
 
 
+def test_recovery_request(phone):
+    misc = phone.tmp / "misc"
+    assert phone.slots().clear_recovery_request()
+    assert misc.read_bytes() == bytes(4096) + b"rest"          # only the command is removed
+    assert not phone.slots().clear_recovery_request()
+    for other in (b"bootonce-bootloader", b"ffbm-00", b"boot-recovery2"):
+        data = other.ljust(4096, b"\0")
+        misc.write_bytes(data)
+        assert not phone.slots().clear_recovery_request() and misc.read_bytes() == data
+    misc.unlink()
+    assert not phone.slots().clear_recovery_request() and not misc.exists()
+
+
 def test_unhealthy_system(phone):
     phone.unhealthy.add("1.0.v2")
     phone.slots().start_trial(image("1.0.v2"), "@b")
@@ -155,7 +171,7 @@ def test_power_cut_at_every_step(phone, monkeypatch):
     save = base / "save"
     save.mkdir()
     (base / "boot_b").write_bytes(image("1.0.v0").ljust(300000, b"\xff"))      # so that it has to be replaced
-    files = ("sde", "boot_a", "boot_b", "boot-state")
+    files = ("sde", "boot_a", "boot_b", "boot-state", "misc")
     for f in files:
         shutil.copy(base / f, save / f)
     cut, finished = 0, False
