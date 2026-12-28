@@ -1,57 +1,63 @@
 # Verification
 
-Version 1.0.0, kernels 7.3.11-4, -6 and -7, tested on 25 to 28 December 2026 on one Xiaomi 12
-("cupid", 8/256 GB), with a USB-C fast charger and with a computer's USB port.
+Version 1.0.0, kernel 7.3.11-8, tested on 28 December 2026 on one Xiaomi 12
+("cupid", 8/256 GB), with a USB-C fast charger.
 
 "Phone" means observed on the real phone, with its log as evidence. "Test" means
-an automated test (`tests/`).
+an automated test (`tests/`). Open tests are listed under "Not tested".
 
 ## Works
 
 | Function | Evidence |
 |---|---|
-| Hardware check from memory, nothing written | Phone: 10 of 10 checks |
-| Installation over USB, through the browser page | Phone: about 20 s; 22 s later it is on the Wi-Fi and accepts SSH without touching the phone |
-| Installation over USB, from the command line | Phone, command line installer on x86-64 CachyOS |
-| Building on x86-64 | Built in an Ubuntu 26.04 container; the image runs on the phone |
-| Login with only a password, no SSH key | Phone: server, remote reinstallation and rescue system; a wrong password is refused |
+| Building on x86-64 | Packages and image built on Ubuntu 26.04, with the kernel package built there before; the image runs on the phone |
+| Login with only a password, no SSH key | Phone: server; a login without the password is refused. Rescue system: not tested |
 | Refusal of other phones, partition layouts, damaged files | Test |
-| Reinstallation over SSH | Phone, through the browser page: 53 s with the restart; `/home`, `/srv` and SSH identity kept |
-| Interrupted upload | Phone: running system unchanged, partial file removed |
-| Update that does not start | Phone: three starts cut short, previous image restored on the fourth |
-| Kernel that cannot start at all | Phone: the bootloader gave up after five attempts and started the previous version, 56 s in total |
-| Update that starts but whose SSH is broken | Phone: noticed, previous system back after the deadline (120 s for the test, default 600 s) |
-| Rollback, back and forth | Phone |
-| Power fails and returns within 60 s | Phone: 38 s on battery, countdown cancelled |
-| Power fails for longer | Phone: safe shutdown after 62 s, starts by itself when power returns |
-| Power returns during the shutdown | Phone: restarted by itself |
-| Emergency shutdown on an empty battery | Phone: shut down, stayed off, started by itself when charged |
-| Started on battery | Phone: 3 minutes on battery, no countdown |
-| Off with the power button | Phone: stays off after unplugging and plugging in; button starts it |
-| Heat shutdown | Phone, with the limit lowered to 60 °C: shutdown, cooling in off mode, start by itself |
-| Throttling | Phone: full load settles at 79 to 80 °C |
-| Battery held between thresholds | Phone: 0 mA while holding. Full processor load: the battery adds up to 1.1 A for seconds, where the cable gives too little, and is not recharged afterwards. Needs kernel 7.3.11-8 |
-| Battery supervision restarted, cable pulled and connected again | Phone: charging stays off |
-| Slow charging | Phone: 532 mA on average at a setting of 500 mA, briefly up to about 800 mA; none above 40 °C. Starts 10 minutes after power returns at the earliest |
-| Processor clocks | Phone: every step measured with a counted loop, up to 1786, 2496 and 2842 MHz; no wrong results under changing load. The second-highest step of the two faster groups runs at their highest clock |
-| Kernel crash | Phone: restarts by itself, reachable again after 33 s |
-| Frozen kernel | Phone: hardware watchdog restarts it, reachable again within a minute |
-| Display, brightness, buttons, maintenance mode | Phone, also the display timeout |
-| Maintenance mode by itself after 5 minutes without network | Phone |
-| Rescue system with SSH login over USB | Phone: with a key and with the password; started with the volume buttons, also when pressed about a second late; disk opened, files read |
-| Wi-Fi | Phone: 5 GHz, about 630 Mbit/s |
-| Mobile data | Phone: Telemach (Croatia) SIM without PIN, 4G/5G |
-| Wi-Fi fails, mobile data takes over, and back | Phone: 1 of 271 pings lost |
-| Ethernet fails, Wi-Fi takes over, and back | Phone: 0 of 136 pings lost with the adapter switched off and on in software. Cable pulled: changes over and back, about 6.5 s interruption without `ignore_routes_with_linkdown`, which is new and not yet measured here |
-| USB-C dock with its power supply | Phone: a powered Dell WD19TB charged it while a flash drive on the front USB-A port was detected and an Ethernet adapter was in use |
-| Restart with the dock connected | Phone: Ethernet adapter and flash drive work again without replugging |
-| Restart on a computer's USB port | Phone: reachable again after 34 s; maintenance network works |
-| USB Ethernet adapter | Phone: UGREEN ASIX AX88179A on the rear Thunderbolt port of the dock: connected by DHCP, reached the internet, took priority over Wi-Fi |
-| USB drives | Phone: detected (Verbatim flash drive) and mounted while charging |
-| Bluetooth | Phone: BLE data transfer, tethering after a restart without re-pairing, stereo playback and reception plus headset microphone with PulseAudio |
-| Hardware video decoding | Phone: H.264, HEVC and VP9 identical to software. VP9 needs kernel 7.3.11-7, tested as a module on 7.3.11-6 |
-| Hardware video encoding | Phone: H.264 and HEVC; four 1080p jobs in parallel |
-| 10-bit and 4K video, resolution changes | Phone: identical to software decoding; 10 bit and resolution changes with GStreamer. Resolution changes need kernel 7.3.11-7, tested as a module on 7.3.11-6 |
-| Docker | Phone: containers with limits, port forwarding, access from the network; removed again |
-| Diagnostics report | Phone: 30 of 30 checks; searched for passwords, keys, addresses and names |
-| Start time, memory, storage | Phone: about 20 s to start, about 600 MB in use; the clock is right |
+| Reinstallation over SSH | Phone, with `phonectl reinstall` on the server; `/home` and SSH identity kept |
+| Update that starts but whose SSH is broken | Phone: noticed, previous system back by itself after the deadline (default 600 s), 652 s in total |
+| Emergency shutdown on an empty battery | Test: shuts down at 10 % or low voltage, starts again only when charged |
+| Battery held between thresholds | Phone: holding at 78 %, 14 mA |
+| Processor clocks | Phone: every step measured with a counted loop, up to 1786, 2496 and 2842 MHz; no wrong results. The second-highest step of the fastest processor runs at its highest clock |
+| Kernel crash | Phone: restarts by itself, reachable again after 30 s |
+| Wi-Fi | Phone: 5 GHz, HE 160 MHz link; country correct from the first start after a reinstallation over SSH |
+| Hardware video decoding | Phone: H.264, 120 of 120 pictures identical to software in 1920x1088 and 1280x736 |
+| Hardware video encoding | Phone: H.264 (40 of 40 conversions complete) and HEVC, with the commands in `operate.html` |
+| Docker | Phone: container with limits, port forwarding, access from the network; removed again |
+| Diagnostics report | Phone: 29 of 30 checks, no SIM card |
+| Start time, memory, storage | Phone: about 16 s to start, about 500 MB in use |
+
+## Not tested
+
+| Function | How to test |
+|---|---|
+| Hardware check from memory, nothing written | `install.html`: choose the check before installing |
+| Installation over USB, through the browser page | `install.html` |
+| Installation over USB, from the command line | `install.html`, "command line" |
+| Interrupted upload | Close the installer during the upload of a reinstallation over SSH |
+| Update that does not start | Cut the first three starts of an update short |
+| Kernel that cannot start at all | Install a boot image with a damaged kernel |
+| Rollback, back and forth | `sudo phonectl rollback` after an update with a different boot image, twice |
+| Power fails and returns within 60 s | `power.html` |
+| Power fails for longer | `power.html` |
+| Power returns during the shutdown | `power.html` |
+| Started on battery | Start without a cable |
+| Off with the power button | `power.html` |
+| Heat shutdown | `power.html`, with a lowered limit |
+| Throttling | Full load for 15 minutes |
+| Battery supervision restarted, cable pulled and connected again | Restart `phonectl-powerd`, then replug the cable |
+| Slow charging | Let the battery fall below the lower threshold |
+| Frozen kernel | Stop all processors; the hardware watchdog has to restart the phone |
+| Display, brightness, buttons, maintenance mode | `operate.html`; switching maintenance mode on and off over SSH works |
+| Maintenance mode by itself after 5 minutes without network | Switch the access point off |
+| Rescue system with SSH login over USB | `recovery.html` |
+| Mobile data | Needs a SIM card; the modem is found |
+| Wi-Fi fails, mobile data takes over, and back | Needs a SIM card |
+| Ethernet fails, Wi-Fi takes over, and back | Pull the cable of a USB Ethernet adapter |
+| USB-C dock with its power supply | Needs a dock |
+| Restart with the dock connected | Needs a dock |
+| Restart on a computer's USB port | Restart while connected to a computer |
+| USB Ethernet adapter | Needs an adapter |
+| USB drives | Needs a drive |
+| Bluetooth | Pair a device; the adapter is on and has a fixed address |
+| Hardware video decoding: HEVC and VP9 | Compare with software decoding, picture by picture |
+| 10-bit and 4K video, resolution changes | `operate.html`, with GStreamer |

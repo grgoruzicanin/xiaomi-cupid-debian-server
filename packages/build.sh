@@ -5,7 +5,7 @@ set -euo pipefail
 top=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mkdir -p "$1" && cd "$1" && pwd)
 . "$top/versions.env"
-SOURCE_DATE_EPOCH=$(date -u -d "${UBUNTU_SNAPSHOT:0:8}" +%s)
+SOURCE_DATE_EPOCH=$(date -u -d "${DEBIAN_SNAPSHOT:0:8}" +%s)
 export SOURCE_DATE_EPOCH
 version=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' "$top/src/phonectl/__init__.py")
 out=${work:?}/debs
@@ -40,7 +40,6 @@ find "$t" -type f -exec chmod 644 {} +
 chmod 755 "$t"/usr/bin/* "$t"/usr/lib/phonectl/* "$t"/usr/lib/systemd/system-{generators,shutdown}/* \
 	"$t"/usr/share/initramfs-tools/hooks/* "$t"/etc/initramfs/post-update.d/* \
 	"$t"/usr/share/phonectl/initramfs/phonectl-mount
-chmod 600 "$t"/etc/netplan/*
 sed "s/@VERSION@/$version/" "$top/packages/server.control" >"$t/DEBIAN/control"
 (cd "$t" && find etc -type f | LC_ALL=C sort | sed 's|^|/|') >"$t/DEBIAN/conffiles"
 for s in postinst prerm postrm; do install -m755 "$top/packages/server.$s" "$t/DEBIAN/$s"; done
@@ -48,6 +47,8 @@ pack "$t"
 
 # --- firmware ---------------------------------------------------------------
 fetch "$FW_DEVICE_URL" "$FW_DEVICE_SHA256" firmware-device.tar.gz
+fetch "$FW_LINUX_URL/a730_sqe.fw" "$FW_SQE_SHA256" a730_sqe.fw
+fetch "$FW_LINUX_URL/gmu_gen70000.bin" "$FW_GMU_SHA256" gmu_gen70000.bin
 fetch "$FW_VENDOR_URL/vpu20_4v.mbn" "$FW_VPU_SHA256" vpu20_4v.mbn
 mkdir "$tmp/fw"
 tar -xzf "$dl/firmware-device.tar.gz" -C "$tmp/fw" --strip-components=1
@@ -60,7 +61,7 @@ for f in adsp.mbn adspr.jsn adspua.jsn ipa_fws.mbn modem.mbn modemr.jsn modem_pr
 	cp -r "$tmp/fw/$f" "$d/"
 done
 cp "$dl/vpu20_4v.mbn" "$d/"
-cp "$tmp/fw/a730_zap.mbn" "$t/usr/lib/firmware/qcom/a730_zap.mbn"
+cp "$tmp/fw/a730_zap.mbn" "$dl/a730_sqe.fw" "$dl/gmu_gen70000.bin" "$t/usr/lib/firmware/qcom/"
 find "$t" -type f -exec chmod 644 {} +
 sed "s/@VERSION@/1.0+git${FW_DEVICE_COMMIT:0:8}/" "$top/packages/firmware.control" >"$t/DEBIAN/control"
 pack "$t"

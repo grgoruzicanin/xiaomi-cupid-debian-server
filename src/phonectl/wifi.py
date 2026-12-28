@@ -1,6 +1,6 @@
 """Uses the Wi-Fi firmware, board data and address that Xiaomi stored on the phone.
 
-Ubuntu's generic firmware works, but does not know this phone's antennas: 5 GHz
+Debian's generic firmware works, but does not know this phone's antennas: 5 GHz
 is almost deaf with it (-82 instead of -30 dBm). The right files are in the
 modem partition; they are copied once and never leave the phone. This has to
 happen before the driver starts: exchanged later, the card receives but does
@@ -107,12 +107,15 @@ def set_country(cc):
             f.write(f"options cfg80211 ieee80211_regdom={cc}\n")
 
 
-def seed_country():
-    """On the very first start the installer's settings are not applied yet."""
+def seed_country(device="/dev/disk/by-partlabel/userdata"):
+    """On the very first start the installer's settings are not applied yet. A
+    reinstallation over SSH leaves them in a file, one over USB on the partition."""
     try:
-        with open("/dev/disk/by-partlabel/userdata", "rb") as f:
-            files = seed.unpack(f.read(seed.AREA)) or {}
-        return json.loads(files["seed.json"])["wifi"]["country"]
+        s = state.get(state.VAR, "seed.json")
+        if not s:
+            with open(device, "rb") as f:
+                s = json.loads((seed.unpack(f.read(seed.AREA)) or {})["seed.json"])
+        return s["wifi"]["country"]
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -133,7 +136,7 @@ def main():
             subprocess.run(["umount", mnt], check=False)
         if ok:
             break
-    result = "in use" if ok else "not found, using Ubuntu's"
+    result = "in use" if ok else "not found, using Debian's"
     print("Vendor Wi-Fi firmware: " + result, flush=True)
     if ok:                              # otherwise try again at the next start
         state.put(state.VAR, "wifi-firmware", {"result": result})
@@ -144,9 +147,9 @@ def fall_back():
     """Called when there is no Wi-Fi device long after the start."""
     if not os.path.isdir(DEST):
         return False
-    print("Wi-Fi does not start with vendor firmware: using Ubuntu's", flush=True)
+    print("Wi-Fi does not start with vendor firmware: using Debian's", flush=True)
     shutil.rmtree(DEST, ignore_errors=True)
-    state.put(state.VAR, "wifi-firmware", {"result": "did not work, using Ubuntu's"})
+    state.put(state.VAR, "wifi-firmware", {"result": "did not work, using Debian's"})
     subprocess.run(["modprobe", "-r", "ath11k_pci"], check=False)
     subprocess.run(["modprobe", "ath11k_pci"], check=False)
     return True

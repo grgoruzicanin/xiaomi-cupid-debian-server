@@ -1,5 +1,5 @@
 <h1>Everyday use</h1>
-<p class="lead">It is a normal Ubuntu server. This page covers what is special about the phone.</p>
+<p class="lead">It is a normal Debian server. This page covers what is special about the phone.</p>
 <h2 id="buttons">Buttons</h2>
 <div class="table"><table>
 <tr><th>Button</th><th>Server running</th><th>Server off</th></tr>
@@ -56,7 +56,7 @@ sudo nmcli device wifi connect "Name" password "Password"
 nmtui                                          # menus
 mmcli -m any                                   # modem and signal</code></pre>
 <h3>Wi-Fi</h3>
-<p>At its first start the server copies the Wi-Fi firmware and the factory Wi-Fi address from the phone's own partitions. With Ubuntu's general firmware 5 GHz hardly works on this phone; it is used only if the phone's own does not start. If the connection is lost, the server keeps trying for as long as it takes. Only <code>nmcli device disconnect</code> stops that.</p>
+<p>At its first start the server copies the Wi-Fi firmware and the factory Wi-Fi address from the phone's own partitions. With Debian's general firmware 5 GHz hardly works on this phone; it is used only if the phone's own does not start. If the connection is lost, the server keeps trying for as long as it takes. Only <code>nmcli device disconnect</code> stops that.</p>
 <h3 id="networks">Several Wi-Fi networks</h3>
 <p>To move the server between two homes, save both networks. It then connects by itself to whichever is in range. Add the other home's network in advance, without interrupting the current connection:</p>
 <pre><code>sudo nmcli connection add type wifi con-name "Second home" ssid "Name" \
@@ -71,22 +71,25 @@ sudo nmcli connection delete "Second home"         # remove one</code></pre>
 <li>The installer sets up one network. Add the others again after a reinstallation.</li>
 </ul>
 <h2 id="dock">Docks and external drives</h2>
-<p>Ethernet adapters connect automatically. Drives are not mounted automatically, as on every Ubuntu server:</p>
+<p>Ethernet adapters connect automatically. Drives are not mounted automatically, as on every Debian server:</p>
 <pre><code>lsblk -f
 sudo mkdir /mnt/disk
 echo 'UUID=…  /mnt/disk  auto  nofail,noatime  0 0' | sudo tee -a /etc/fstab
 sudo mount /mnt/disk</code></pre>
 <p>Always use <code>nofail</code>, otherwise a missing drive stops the start. See <a href="limits.html#usb">the limits of the USB port</a>.</p>
 <h2 id="docker">Docker</h2>
-<p>Follow <a href="https://docs.docker.com/engine/install/ubuntu/">Docker's instructions for Ubuntu</a>. Do this before the first container, so that containers survive a reinstallation:</p>
+<p>Follow <a href="https://docs.docker.com/engine/install/debian/">Docker's instructions for Debian</a>. Do this before the first container, so that containers survive a reinstallation:</p>
 <pre><code>sudo mkdir -p /srv/docker /etc/docker
 echo '{ "data-root": "/srv/docker", "features": { "containerd-snapshotter": false } }' | sudo tee /etc/docker/daemon.json
 sudo systemctl restart docker</code></pre>
 <h2 id="video">Hardware video</h2>
-<p>The video unit appears as a V4L2 device and sleeps until it is used. With the ffmpeg package of Ubuntu:</p>
-<pre><code>ffmpeg -c:v h264_v4l2m2m -i in.mp4 -c:v h264_v4l2m2m -b:v 4M out.mp4</code></pre>
+<p>The video unit appears as a V4L2 device and sleeps until it is used. With the ffmpeg package of Debian:</p>
+<pre><code>ffmpeg -c:v h264_v4l2m2m -i in.mp4 -c:v h264_v4l2m2m -num_capture_buffers 16 -b:v 4M out.mp4</code></pre>
 <p>Decodes H.264, HEVC and VP9, encodes H.264 and HEVC. In 1080p it converts about 200 pictures per second.</p>
 <p>For 10-bit HEVC and VP9 use GStreamer (<code>v4l2h265dec</code>, <code>v4l2vp9dec</code>). The hardware decoders in ffmpeg only handle 8 bit, and hang when the resolution changes in the middle of a video.</p>
+<p>The encoder works with widths and heights that are multiples of 32. ffmpeg crashes when it gets others from something other than the hardware decoder. Enlarge the picture first:</p>
+<pre><code>ffmpeg -i in.mkv -vf "pad=ceil(iw/32)*32:ceil(ih/32)*32" -pix_fmt nv12 -c:v hevc_v4l2m2m -num_capture_buffers 16 -b:v 4M out.mp4</code></pre>
+<p>Keep <code>-num_capture_buffers 16</code>: with fewer, ffmpeg can crash or leave out the last pictures.</p>
 <p>Your user must be in the group <code>video</code>. Add it with <code>sudo adduser $USER video</code> and log in again. For containers add <code>--device /dev/video0 --device /dev/video1</code>.</p>
 <h2 id="data">Where data belongs</h2>
 <p><code>/home</code> and <code>/srv</code> survive updates and reinstallation over SSH. Everything else belongs to the system and is replaced. That includes installed packages, files in <code>/etc</code> and network connections added by hand. Set up Wi-Fi and mobile data in the installer to keep them.</p>
