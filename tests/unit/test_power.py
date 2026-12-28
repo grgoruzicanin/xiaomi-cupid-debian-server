@@ -2,7 +2,7 @@ import random
 
 import pytest
 from phonectl.config import Config
-from phonectl.power import (BATTERY, CHARGE, FIRMWARE, HOLD, UNKNOWN, ChargeControl, PowerGuard, ThermalGuard,
+from phonectl.power import (BATTERY, CHARGE, FIRMWARE, HOLD, SETTLE, UNKNOWN, ChargeControl, PowerGuard, ThermalGuard,
                          cool_enough)
 from simphone import Phone, simulate
 
@@ -11,13 +11,14 @@ from simphone import Phone, simulate
 def cfg(tmp_path):
     c = Config(str(tmp_path / "none.conf"))
     c["power.shutdown_delay"] = 60
+    c["battery.charge_start"], c["battery.charge_stop"] = 50, 70
     return c
 
 
 def test_charges_slowly_from_start_to_stop_then_holds(cfg):
     ph, c = Phone(soc=48), ChargeControl(cfg)
     log = simulate(ph, c, 6)
-    settled = [ma for t, _, ma, m in log if m == CHARGE and t > 120]
+    settled = [ma for t, _, ma, m in log if m == CHARGE and t > SETTLE + 120]
     assert settled and 380 < sum(settled) / len(settled) < 620
     assert max(settled) < 750
     assert c.mode == HOLD and 69 <= ph.soc <= 71.5
@@ -29,8 +30,54 @@ def test_between_thresholds_neither_charges_nor_drains(cfg):
     for soc in (52, 60, 69):
         ph, c = Phone(soc=soc), ChargeControl(cfg)
         log = simulate(ph, c, 24)
-        assert abs(ph.soc - soc) < 2.5, soc
+        assert abs(ph.soc - soc) < 0.2 and {m for *_, m in log} == {HOLD}
+        assert all(ma == 0 for t, _, ma, _ in log if t > 10)
+
+
+def test_without_the_switch_the_input_limit_holds_the_battery(cfg):
+    for soc in (52, 60, 69):
+        ph, c = Phone(soc=soc, switch=False), ChargeControl(cfg)
+        log = simulate(ph, c, 24)
+        assert not c.inhibit and abs(ph.soc - soc) < 2.5, soc
         assert {m for *_, m in log} == {HOLD}
+
+
+def test_a_switch_that_does_not_work_is_noticed(cfg):
+    ph, c = Phone(soc=60, leaks=True), ChargeControl(cfg)
+    log = simulate(ph, c, 24)
+    assert not c.switch and ph.soc < 64
+    assert all(abs(ma) < 200 for t, _, ma, _ in log if t > 300)
+    ph.external = False                         # another chance after the next cable change
+    c.step(ph.reading(), 1)
+    assert c.switch
+
+
+def test_load_goes_past_a_resting_battery(cfg):
+    rnd = random.Random(1)
+    ph, c = Phone(soc=60), ChargeControl(cfg)
+
+    def load(p, t):
+        if int(t) % 300 == 0:
+            p.load_mw = rnd.choice([900, 1500, 3000, 6000, 9000])
+    log = simulate(ph, c, 24, each=load)
+    assert ph.soc == pytest.approx(60, abs=0.2) and c.sent == cfg["battery.input_limit_max_ma"]
+    assert all(ma == 0 for t, _, ma, _ in log if t > 10)
+
+
+def test_charging_begins_only_with_a_rested_battery(cfg):
+    ph, c = Phone(soc=45), ChargeControl(cfg)
+    log = simulate(ph, c, 1)
+    assert next(t for t, *_, m in log if m == CHARGE) == pytest.approx(SETTLE, abs=10)
+    ph.external = False
+    c.step(ph.reading(), 1)
+    ph.external = True
+    assert {m for *_, m in simulate(ph, c, 0.1)} == {HOLD}
+
+
+def test_charging_starts_gently_after_a_rest(cfg):
+    ph, c = Phone(soc=49), ChargeControl(cfg)
+    log = simulate(ph, c, 0.5)
+    assert max(ma for t, _, ma, m in log if t > 10) < 1200
 
 
 def test_never_deliberately_discharges_a_full_battery(cfg):
@@ -43,7 +90,7 @@ def test_never_deliberately_discharges_a_full_battery(cfg):
 
 def test_hold_survives_sensor_offset_and_changing_load(cfg):
     rnd = random.Random(1)
-    ph, c = Phone(soc=60, offset_ma=5), ChargeControl(cfg)
+    ph, c = Phone(soc=60, offset_ma=5, switch=False), ChargeControl(cfg)
 
     def load(p, t):
         if int(t) % 300 == 0:
@@ -53,7 +100,7 @@ def test_hold_survives_sensor_offset_and_changing_load(cfg):
 
 
 def test_system_gets_more_input_when_load_rises(cfg):
-    ph, c = Phone(soc=60, load_mw=1000), ChargeControl(cfg)
+    ph, c = Phone(soc=60, load_mw=1000, switch=False), ChargeControl(cfg)
     simulate(ph, c, 0.2, dt=2)
     ph.load_mw = 12000
     log = simulate(ph, c, 0.05, dt=2)
@@ -64,7 +111,7 @@ def test_system_gets_more_input_when_load_rises(cfg):
 
 
 def test_weak_supply_does_not_wind_up(cfg):
-    ph, c = Phone(soc=60, load_mw=4000, adapter_mw=2500, vin=5000), ChargeControl(cfg)
+    ph, c = Phone(soc=60, load_mw=4000, adapter_mw=2500, vin=5000, switch=False), ChargeControl(cfg)
     simulate(ph, c, 0.5, dt=2)
     ph.load_mw = 500
     log = simulate(ph, c, 0.05, dt=2)
@@ -73,9 +120,9 @@ def test_weak_supply_does_not_wind_up(cfg):
 
 def test_heat_and_cold_pause_charging(cfg):
     ph, c = Phone(soc=45), ChargeControl(cfg)
-    simulate(ph, c, 0.1)
+    simulate(ph, c, 0.2)
     assert c.mode == CHARGE
-    for temp in (41.0, 0.5):
+    for temp in (41.0, 9.0):
         ph.temp = temp
         simulate(ph, c, 0.02)
         assert c.mode == HOLD
@@ -247,7 +294,7 @@ def test_restart_after_overheat():
 def test_throttling_settles_near_the_limit(cfg):
     """Full load in a simple model of the phone: chip heats up in seconds, the
     battery in minutes. Once a battery just under its limit kept the CPU slow for ever."""
-    g, cpu, batt, trace = ThermalGuard(cfg), 45.0, 41.0, []
+    g, cpu, batt, trace = ThermalGuard(cfg), 45.0, 38.0, []
     for i in range(3600):               # two hours in steps of 2 s
         g.step({"cpu": cpu, "pmic": 40.0, "battery": batt}, i * 2)
         watts = 1.5 + 8.5 * (1 - 0.85 * g.level) ** 1.5
@@ -256,9 +303,9 @@ def test_throttling_settles_near_the_limit(cfg):
         trace.append((g.level, cpu, batt))
     end = trace[1800:]
     assert max(c for _, c, _ in trace) < 95
-    assert max(b for _, _, b in end) < 45 and max(c for _, c, _ in end) < 84
+    assert max(b for _, _, b in end) < 42 and max(c for _, c, _ in end) < 84
     # it uses what the limits allow, and does not swing between the extremes
-    assert max(b for _, _, b in end) > 42 or max(c for _, c, _ in end) > 78
+    assert max(b for _, _, b in end) > 39 or max(c for _, c, _ in end) > 78
     levels = [x for x, _, _ in end]
     assert max(levels) - min(levels) < 0.35
 
@@ -267,5 +314,5 @@ def test_throttling_ends_when_only_the_battery_is_warm(cfg):
     g = ThermalGuard(cfg)
     g.level = 0.89
     for i in range(300):
-        g.step({"cpu": 60.0, "pmic": 37.0, "battery": 41.0}, i * 2)
+        g.step({"cpu": 60.0, "pmic": 37.0, "battery": 38.0}, i * 2)
     assert g.level == 0

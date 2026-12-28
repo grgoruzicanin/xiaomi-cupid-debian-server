@@ -2,10 +2,14 @@
 
 
 class Phone:
-    def __init__(self, soc=60.0, load_mw=1500, adapter_mw=18000, vin=9000, capacity_mah=3231, offset_ma=0):
+    def __init__(self, soc=60.0, load_mw=1500, adapter_mw=18000, vin=9000, capacity_mah=3231, offset_ma=0, switch=True,
+                 leaks=False):
         self.soc, self.load_mw, self.adapter_mw, self.vin = soc, load_mw, adapter_mw, vin
         self.cap = capacity_mah
         self.limit = 0              # 0: firmware default, fast charging
+        self.switch = switch        # charging can be switched off
+        self.leaks = leaks          # that is accepted, but it does not help
+        self.inhibit = False
         self.external = True
         self.temp = 30.0
         self.offset = offset_ma     # error of the current sensor
@@ -23,7 +27,7 @@ class Phone:
         else:
             p_in = 0
         ma = (p_in - self.load_mw) / self.mv * 1000
-        if self.soc >= 100:
+        if self.soc >= 100 or self.inhibit and not self.leaks:
             ma = min(ma, 0)
         self.ma = ma
         self.soc = max(0.0, min(100.0, self.soc + ma * dt / 3600 / self.cap * 100))
@@ -41,6 +45,10 @@ def simulate(phone, control, hours, dt=4.0, each=None):
         if each:
             each(phone, t)
         out = control.step(phone.reading(), dt)
+        if control.inhibit and not phone.switch:        # as powerd does when switching fails
+            control.switch = False
+            out = control.step(phone.reading(), 0.0)
+        phone.inhibit = control.inhibit
         if out is not None and phone.external:
             phone.limit = out
         log.append((t, phone.soc, phone.ma, control.mode))

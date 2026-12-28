@@ -1,28 +1,40 @@
 """Decisions about charging, power loss and heat. No I/O: see powerd.py.
 
-The PMIC charger feeds the system from the USB input first. Whatever the input
-limit leaves over charges the battery, whatever is missing comes out of it.
-The charger firmware ignores every request except that input limit, so the
-limit is steered until the battery current is what we want: a gentle charge
-below the lower threshold, zero in between.
+The PMIC charger feeds the system from the USB input first. Between the
+thresholds charging is switched off in the charger: the battery rests and only
+helps out when the server needs more than the input gives.
+
+While charging the firmware accepts no charging current, only an input limit.
+Whatever that limit leaves over charges the battery, so it is steered until the
+battery current is what we want. A kernel or phone without the switch is held
+the same way, at a battery current of zero.
 """
 
 CHARGE, HOLD, FIRMWARE, BATTERY, UNKNOWN = "charge", "hold", "firmware", "battery", "unknown"
 LIMIT_MIN, LIMIT_STEP = 100, 25
+SETTLE = 600        # s: load pulls the voltage and the estimated charge down, a rested battery recovers
+LEAK_MA, LEAK_SECONDS = 100, 90     # charged this long although switched off: the switch does not work
 
 
 class ChargeControl:
     """step() returns the input limit in mA to set, 0 = firmware default,
-    None = leave it alone."""
+    None = leave it alone. `inhibit` tells whether charging is to be switched off."""
 
     def __init__(self, cfg):
         self.cfg = cfg
         self.mode = UNKNOWN
         self.charging = False       # between the thresholds: which way we came
+        self.rested = 0.0           # seconds on external power
+        self.switch = True          # charging can be switched off
+        self.leak = 0.0             # seconds charged although switched off
         self.limit = None           # what the loop wants, float
         self.sent = None
         self.avg = None
         self.drift_mah = 0.0        # charge moved since the hold began
+
+    @property
+    def inhibit(self):
+        return self.mode == HOLD and self.switch
 
     def step(self, b, dt):
         cfg = self.cfg
@@ -30,27 +42,37 @@ class ChargeControl:
         if b["external"] is None or soc is None or ma is None:
             return self._enter(UNKNOWN)
         if not b["external"]:
-            self.charging = False
+            self.charging, self.rested, self.switch = False, 0.0, True
             return self._enter(BATTERY)
+        self.rested += dt
         # Nearly empty: let the firmware charge as it sees fit
         if soc <= cfg["power.emergency_level"] + 2 or (mv and mv < cfg["power.emergency_voltage_mv"] + 150):
             self.charging = True
             return self._enter(FIRMWARE, 0)
 
-        if soc <= cfg["battery.charge_start"]:
+        if soc <= cfg["battery.charge_start"] and self.rested >= SETTLE:
             self.charging = True
         elif soc >= cfg["battery.charge_stop"]:
             self.charging = False
         temp = b["temp"]
         hot = temp is not None and temp >= cfg["battery.charge_max_temp"]
-        cold = temp is not None and temp < 2.0
+        cold = temp is not None and temp < cfg["battery.charge_min_temp"]
         mode = CHARGE if self.charging and not hot and not cold else HOLD
         if mode != self.mode:
-            self.drift_mah = 0.0
+            self.drift_mah = self.leak = 0.0
             self.avg = None
             if self.limit is None:
                 self.limit = 500.0
             self.mode = mode
+        if self.inhibit:
+            self.leak = self.leak + dt if ma > LEAK_MA else 0.0
+            if self.leak < LEAK_SECONDS:
+                self.limit = None   # start gently when charging begins
+                return self._send(cfg["battery.input_limit_max_ma"])
+            self.switch = False
+            self.limit = 500.0
+        elif self.limit is None:
+            self.limit = 500.0
 
         self.avg = ma if self.avg is None else self.avg + 0.5 * (ma - self.avg)
         if mode == CHARGE:

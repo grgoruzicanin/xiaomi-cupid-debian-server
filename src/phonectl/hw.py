@@ -92,6 +92,14 @@ def set_input_limit(ma):
     write(USB + "input_current_limit", int(ma) * 1000)
 
 
+def set_charging(on):
+    """Off: the battery is not charged, the system keeps running from USB."""
+    want = "auto" if on else "inhibit-charge"
+    write(USB + "charge_behaviour", want)
+    if ROOT == "" and _selected(read(USB + "charge_behaviour", "")) != want:
+        raise OSError(f"the charger did not accept {want}")
+
+
 def set_night_charging(on):
     write(USB + "night_charging", int(on))
 

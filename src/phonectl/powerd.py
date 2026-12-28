@@ -78,6 +78,8 @@ class Daemon:
         self.unplugged = None       # since when there is no external power
         self.warned = set()         # alerts shown since then
         self.backstop = None
+        self.inhibit = None         # charging is switched off; None = not told yet
+        self.no_switch = False      # and that failed
 
     def replugged(self):
         cable = hw.cable()
@@ -115,22 +117,29 @@ class Daemon:
                 show = CABLE
             self.external = b["external"]
             self.charge.refresh()
-            self.backstop = None
+            self.backstop = self.inhibit = None
         if now - self.refreshed > self.REFRESH:
             self.charge.refresh()
             self.refreshed = now
-            self.backstop = None
+            self.backstop = self.inhibit = None
 
-        mode = self.charge.mode
+        mode, switch = self.charge.mode, self.charge.switch
         limit = self.charge.step(b, dt)
+        if switch and b["external"] and not self.charge.switch:
+            log("the battery is charged although charging is off: holding it with the input limit")
         if self.charge.mode != mode:
             log(f"battery: {self.charge.mode} (was {mode}), {b['soc']} %, {b['temp']} C")
+        # Off before the input limit rises, on after it has been lowered
+        if self.charge.inhibit and not self.charging(False):
+            limit = self.charge.step(b, 0.0)
         if limit is not None and b["usb"]:
             self._try("input limit", hw.set_input_limit, limit) or self.charge.refresh()
         want = self.cfg["battery.firmware_backstop"] and self.cfg["battery.charge_stop"] <= 80
         if b["usb"] and self.backstop != want:
             if self._try("firmware charge stop", hw.set_night_charging, want):
                 self.backstop = want
+        if b["external"] and not self.charge.inhibit:
+            self.charging(True)
 
         reason = self.power.step(b, now) or self.heat.step(temps, now)
         if self.alerts(b, now):
@@ -169,6 +178,8 @@ class Daemon:
     def interval(self, b):
         if self.charge.mode in (CHARGE, FIRMWARE) and self.level == 0:
             return 4.0
+        if self.charge.inhibit and self.level == 0:
+            return 5.0
         steady = self.charge.avg is not None and abs(self.charge.avg) < 80 and self.level == 0
         return 5.0 if steady else 2.0
 
@@ -201,8 +212,27 @@ class Daemon:
             log(f"{what}: {e}")
             return False
 
+    def charging(self, on):
+        """Switch charging on or off. Without that switch the input limit has to do."""
+        if self.inhibit == (not on):
+            return True
+        self.inhibit = not on           # failed or not: the next attempt comes with the next refresh
+        try:
+            hw.set_charging(on)
+        except OSError as e:
+            if not self.no_switch:
+                log(f"charging cannot be switched off, holding with the input limit: {e}")
+            self.no_switch, self.charge.switch = True, False
+            return False
+        self.no_switch = False
+        return True
+
     def release(self):
-        """Give the charger and the clocks back when we stop."""
+        """Leave a phone that runs from USB when we stop. A resting battery stays at
+        rest, or every restart would charge it a little; the kernel switches charging
+        on again when the system goes down."""
+        if self.charge.mode != FIRMWARE:
+            self._try("charging", hw.set_charging, False)
         self._try("input limit", hw.set_input_limit, 0)
         self._try("cpu limit", hw.cap_cpus, 0.0, self.policies)
 

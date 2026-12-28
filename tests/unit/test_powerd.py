@@ -16,7 +16,7 @@ class Tree:
         self.bat = {"capacity": 60, "status": "Not charging", "current_now": 0, "voltage_now": 3900000, "temp": 300,
                     "cycle_count": 932, "state_of_health": 62}
         self.usb = {"online": 1, "voltage_now": 9000000, "usb_type": "C [PD]", "input_current_limit": 0,
-                    "night_charging": 0}
+                    "night_charging": 0, "charge_behaviour": "auto"}
         self.cpu, self.pmic = 40000, 38000
         self.save()
 
@@ -31,7 +31,7 @@ class Tree:
         for k, v in self.bat.items():
             self.file("sys/class/power_supply/qcom-battmgr-bat/" + k, v)
         for k, v in self.usb.items():
-            if k not in ("input_current_limit", "night_charging") or not \
+            if k not in ("input_current_limit", "night_charging", "charge_behaviour") or not \
                     (self.root / "sys/class/power_supply/qcom-battmgr-usb" / k).exists():
                 self.file("sys/class/power_supply/qcom-battmgr-usb/" + k, v)
         for i, (name, t) in enumerate((("cpu0-thermal", self.cpu), ("cpu7-thermal", self.cpu - 3000),
@@ -49,6 +49,9 @@ class Tree:
 
     def night(self):
         return int(self.file("sys/class/power_supply/qcom-battmgr-usb/night_charging"))
+
+    def behaviour(self):
+        return self.file("sys/class/power_supply/qcom-battmgr-usb/charge_behaviour").strip()
 
     def max_freq(self):
         return int(self.file("sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq"))
@@ -90,6 +93,34 @@ def r(phone, tmp_path):
 def test_hold_and_firmware_backstop(phone, r):
     r.run(60)
     assert r.d.charge.mode == power.HOLD and phone.night() == 1 and not r.reasons
+    assert phone.behaviour() == "inhibit-charge" and phone.limit() == 3000
+
+
+def test_charging_is_switched_off_again_after_a_reset(phone, r):
+    r.run(10)
+    phone.file("sys/class/power_supply/qcom-battmgr-usb/charge_behaviour", "auto")
+    r.run(70)
+    assert phone.behaviour() == "inhibit-charge"
+
+
+def test_charging(phone, r):
+    phone.bat["capacity"] = 35
+    r.run(power.SETTLE - 30)
+    assert phone.behaviour() == "inhibit-charge"
+    r.run(60)
+    assert r.d.charge.mode == power.CHARGE and phone.behaviour() == "auto" and phone.limit() < 3000
+    phone.bat["capacity"] = 55
+    r.run(10)
+    assert phone.behaviour() == "inhibit-charge" and phone.limit() == 3000
+
+
+def test_kernel_without_the_switch(phone, r, capsys):
+    f = phone.root / "sys/class/power_supply/qcom-battmgr-usb/charge_behaviour"
+    f.unlink()
+    f.mkdir()                               # not writable
+    r.run(200)
+    assert capsys.readouterr().out.count("cannot be switched off") == 1
+    assert r.d.charge.mode == power.HOLD and phone.limit() < 3000
     phone.bat["current_now"] = -300000      # the battery drains: more input
     before = phone.limit()
     r.run(10)
@@ -328,6 +359,14 @@ def test_release(phone, r):
     r.run(20)
     r.d.release()
     assert phone.limit() == 0 and phone.max_freq() == 3000000
+    assert phone.behaviour() == "inhibit-charge"        # a restart does not charge the battery
+
+
+def test_release_keeps_charging_a_nearly_empty_battery(phone, r):
+    phone.bat["capacity"] = 11
+    r.run(10)
+    r.d.release()
+    assert phone.behaviour() == "auto"
 
 
 def test_off_mode_reasons(phone, tmp_path, monkeypatch):

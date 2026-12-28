@@ -2,8 +2,8 @@
 <p class="lead">What the hardware or its firmware does not allow, and what has not been proven yet.</p>
 <h2 id="power">Battery and charging</h2>
 <ul>
-<li><b>No real bypass.</b> The charger cannot disconnect the battery while the cable supplies the system. The software holds the battery current near zero instead. When the server needs more than the port gives, the battery helps out.</li>
-<li><b>One control only.</b> The firmware ignores requests for a charging current or a charge limit. The only control that works is the input current limit, in steps of about 50 mA. The charging current is therefore kept on average, not exactly.</li>
+<li><b>No real bypass.</b> The charger cannot disconnect the battery while the cable supplies the system. The software switches charging off instead, and no current flows into or out of the battery. When the server needs more than the port gives, the battery helps out.</li>
+<li><b>No exact charging current.</b> The firmware ignores requests for a charging current or a charge limit. Charging can be switched on and off, and the input current can be limited in steps of about 50 mA. The charging current is therefore kept on average, not exactly.</li>
 <li><b>Off with the cable connected</b> is the off mode described in <a href="power.html#off">Battery, power, heat</a>. The bootloader starts the phone whenever power is connected; no software can change that.</li>
 <li><b>An empty battery</b> has to reach a minimum charge before the phone can start. After a long power failure this can take several minutes.</li>
 <li><b>The charge in percent is an estimate</b> of the phone's charge controller. With an aged battery it can jump, for example after a cold night switched off. The software uses it as it is.</li>

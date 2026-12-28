@@ -30,8 +30,9 @@ an automated test (`tests/`).
 | Off with the power button | Phone: stays off after unplugging and plugging in; button starts it |
 | Heat shutdown | Phone, with the limit lowered to 60 °C: shutdown, cooling in off mode, start by itself |
 | Throttling | Phone: full load settles at 79 to 80 °C |
-| Battery held between thresholds | Phone: 22 mA average while holding |
-| Slow charging | Phone: 532 mA on average at a setting of 500 mA, briefly up to 740 mA; none above 40 °C |
+| Battery held between thresholds | Phone: 0 mA while holding. Full processor load: the battery adds up to 1.1 A for seconds, where the cable gives too little, and is not recharged afterwards. Needs kernel 7.3.11-8 |
+| Battery supervision restarted, cable pulled and connected again | Phone: charging stays off |
+| Slow charging | Phone: 532 mA on average at a setting of 500 mA, briefly up to about 800 mA; none above 40 °C. Starts 10 minutes after power returns at the earliest |
 | Processor clocks | Phone: every step measured with a counted loop, up to 1786, 2496 and 2842 MHz; no wrong results under changing load. The second-highest step of the two faster groups runs at their highest clock |
 | Kernel crash | Phone: restarts by itself, reachable again after 33 s |
 | Frozen kernel | Phone: hardware watchdog restarts it, reachable again within a minute |
@@ -54,8 +55,3 @@ an automated test (`tests/`).
 | Docker | Phone: containers with limits, port forwarding, access from the network; removed again |
 | Diagnostics report | Phone: 30 of 30 checks; searched for passwords, keys, addresses and names |
 | Start time, memory, storage | Phone: about 20 s to start, about 600 MB in use; the clock is right |
-
-## Does not work
-
-- **No real battery bypass.** The charger only accepts an input current limit; the
-  software uses it to keep the battery current near zero.

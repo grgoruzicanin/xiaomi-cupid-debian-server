@@ -1,0 +1,195 @@
+power: supply: qcom_battmgr: stop charging the battery on xiaomi,cupid
+
+The ADSP battery firmware of the Xiaomi 12 has no request to stop charging, and
+steering the input limit towards a battery current of zero lets every change of
+load through the battery: measured -2.5 A and +1.5 A.
+
+The charger in the PM8350B can be told directly. Its CHARGING_ENABLE_CMD
+register (0x2646, the layout of Qualcomm's smblite-reg.h) is writable from
+Linux and the firmware leaves it alone. Expose it as charge_behaviour of the
+USB supply:
+
+- auto: the firmware charges the battery;
+- inhibit-charge: it does not. The USB input keeps feeding the system, the
+  battery current is 0 mA and the battery only covers peaks beyond the input.
+
+Charging is enabled again on unbind, reboot and shutdown.
+
+Measured on a 2201123G (HyperOS 3 firmware).
+
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -211,6 +211,7 @@
+ config BATTERY_QCOM_BATTMGR
+ 	tristate "Qualcomm PMIC GLINK battery manager support"
+ 	depends on QCOM_PMIC_GLINK
++	depends on SPMI
+ 	select AUXILIARY_BUS
+ 	help
+ 	  Say Y here to enable the Qualcomm PMIC GLINK power supply driver,
+--- a/drivers/power/supply/qcom_battmgr.c
++++ b/drivers/power/supply/qcom_battmgr.c
+@@ -13,9 +13,11 @@
+ #include <linux/of_device.h>
+ #include <linux/power_supply.h>
+ #include <linux/property.h>
++#include <linux/regmap.h>
+ #include <linux/soc/qcom/pdr.h>
+ #include <linux/soc/qcom/pmic_glink.h>
+ #include <linux/math.h>
++#include <linux/spmi.h>
+ #include <linux/units.h>
+ 
+ #define BATTMGR_CHEMISTRY_LEN	4
+@@ -109,6 +111,10 @@
+ #define XM_PROP_INPUT_LIMIT_MA		85	/* 0: firmware default */
+ #define XM_INPUT_LIMIT_MIN_MA		100
+ #define XM_INPUT_LIMIT_MAX_MA		3000
++
++/* Charger inside the PM8350B, CHARGING_ENABLE_CMD */
++#define PM8350B_CHARGING_ENABLE_CMD	0x2646
++#define PM8350B_CHARGING_ENABLE_BIT	BIT(0)
+ #define CHARGE_CTRL_START_THR_MIN	50
+ #define CHARGE_CTRL_START_THR_MAX	95
+ #define CHARGE_CTRL_END_THR_MIN		55
+@@ -366,6 +372,9 @@
+ 	/* Value returned by the last Xiaomi extension request */
+ 	u32 xm_value;
+ 
++	/* Registers of the PMIC with the charger, NULL if out of reach */
++	struct regmap *charger;
++
+ 	/*
+ 	 * @lock is used to prevent concurrent power supply requests to the
+ 	 * firmware, as it then stops responding.
+@@ -1699,6 +1708,43 @@
+ 	return ret;
+ }
+ 
++/*
++ * The firmware has no request to stop charging, but it leaves the enable bit
++ * of the charger alone and Linux may write it. Without charging the USB input
++ * keeps feeding the system and the battery only covers what is missing.
++ */
++static int qcom_battmgr_xm_set_charging(struct qcom_battmgr *battmgr, bool on)
++{
++	if (!battmgr->charger)
++		return -EOPNOTSUPP;
++
++	return regmap_update_bits(battmgr->charger, PM8350B_CHARGING_ENABLE_CMD,
++				  PM8350B_CHARGING_ENABLE_BIT,
++				  on ? PM8350B_CHARGING_ENABLE_BIT : 0);
++}
++
++static int qcom_battmgr_xm_usb_get_property(struct power_supply *psy,
++					    enum power_supply_property psp,
++					    union power_supply_propval *val)
++{
++	struct qcom_battmgr *battmgr = power_supply_get_drvdata(psy);
++	unsigned int reg;
++	int ret;
++
++	if (psp != POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR)
++		return qcom_battmgr_usb_get_property(psy, psp, val);
++	if (!battmgr->charger)
++		return -ENODATA;
++
++	ret = regmap_read(battmgr->charger, PM8350B_CHARGING_ENABLE_CMD, &reg);
++	if (ret)
++		return ret;
++	val->intval = reg & PM8350B_CHARGING_ENABLE_BIT ?
++		      POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO :
++		      POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE;
++	return 0;
++}
++
+ static int qcom_battmgr_xm_usb_set_property(struct power_supply *psy,
+ 					    enum power_supply_property psp,
+ 					    const union power_supply_propval *val)
+@@ -1706,6 +1752,16 @@
+ 	struct qcom_battmgr *battmgr = power_supply_get_drvdata(psy);
+ 	int ma;
+ 
++	if (psp == POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR) {
++		switch (val->intval) {
++		case POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO:
++			return qcom_battmgr_xm_set_charging(battmgr, true);
++		case POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE:
++			return qcom_battmgr_xm_set_charging(battmgr, false);
++		default:
++			return -EINVAL;
++		}
++	}
+ 	if (psp != POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT)
+ 		return -EINVAL;
+ 
+@@ -1721,7 +1777,41 @@
+ static int qcom_battmgr_xm_usb_property_is_writeable(struct power_supply *psy,
+ 						     enum power_supply_property psp)
+ {
+-	return psp == POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT;
++	return psp == POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT ||
++	       psp == POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR;
++}
++
++static const enum power_supply_property xm_usb_props[] = {
++	POWER_SUPPLY_PROP_ONLINE,
++	POWER_SUPPLY_PROP_VOLTAGE_NOW,
++	POWER_SUPPLY_PROP_VOLTAGE_MAX,
++	POWER_SUPPLY_PROP_CURRENT_NOW,
++	POWER_SUPPLY_PROP_CURRENT_MAX,
++	POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT,
++	POWER_SUPPLY_PROP_USB_TYPE,
++	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
++};
++
++static void qcom_battmgr_xm_put_charger(void *data)
++{
++	spmi_device_put(data);
++}
++
++static int qcom_battmgr_xm_find_charger(struct qcom_battmgr *battmgr)
++{
++	struct spmi_device *pmic;
++	struct device_node *np;
++
++	np = of_find_compatible_node(NULL, NULL, "qcom,pm8350b");
++	if (!np)
++		return 0;
++	pmic = spmi_find_device_by_of_node(np);
++	of_node_put(np);
++	if (!pmic)
++		return 0;
++
++	battmgr->charger = dev_get_regmap(&pmic->dev, NULL);
++	return devm_add_action_or_reset(battmgr->dev, qcom_battmgr_xm_put_charger, pmic);
+ }
+ 
+ static ssize_t qcom_battmgr_xm_show(struct device *dev, char *buf, u32 prop)
+@@ -1790,6 +1880,8 @@
+ 	if (!battmgr->xiaomi_bat_props)
+ 		return;
+ 
++	/* Android and the bootloader's charging mode expect it to be on */
++	qcom_battmgr_xm_set_charging(battmgr, true);
+ 	qcom_battmgr_xm_request(battmgr, BATTMGR_XM_PROPERTY_SET, XM_PROP_INPUT_SUSPEND, 0, NULL);
+ 	qcom_battmgr_xm_request(battmgr, BATTMGR_XM_PROPERTY_SET, XM_PROP_INPUT_LIMIT_MA, 0, NULL);
+ }
+@@ -1941,6 +2033,17 @@
+ 			xm_usb_desc = devm_kmemdup(dev, psy_desc, sizeof(*psy_desc), GFP_KERNEL);
+ 			if (!xm_usb_desc)
+ 				return -ENOMEM;
++			ret = qcom_battmgr_xm_find_charger(battmgr);
++			if (ret)
++				return ret;
++			if (battmgr->charger) {
++				xm_usb_desc->properties = xm_usb_props;
++				xm_usb_desc->num_properties = ARRAY_SIZE(xm_usb_props);
++				xm_usb_desc->charge_behaviours =
++					BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
++					BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE);
++			}
++			xm_usb_desc->get_property = qcom_battmgr_xm_usb_get_property;
+ 			xm_usb_desc->set_property = qcom_battmgr_xm_usb_set_property;
+ 			xm_usb_desc->property_is_writeable = qcom_battmgr_xm_usb_property_is_writeable;
+ 			psy_desc = xm_usb_desc;
