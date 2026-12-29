@@ -13,6 +13,9 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | Building on x86-64 | Packages and image built on Ubuntu 26.04, with the kernel package built there before; the image runs on the phone |
 | Login with only a password, no SSH key | Phone: server and rescue system; a login without the password is refused |
 | Refusal of other phones, partition layouts, damaged files | Test. Phone: a boot image with a damaged kernel is refused before anything is written |
+| Hardware check from memory, nothing written | Phone: 10 of 10 checks, with an earlier build; not repeated with this one |
+| Installation over USB, through the browser page | Phone: about 20 s; 22 s later it is on the Wi-Fi and accepts SSH without touching the phone, with an earlier build; not repeated with this one |
+| Installation over USB, from the command line | Phone: from an x86-64 Linux computer, with an earlier build; not repeated with this one |
 | Reinstallation over SSH | Phone, with `phonectl reinstall` on the server; `/home` and SSH identity kept |
 | Interrupted upload | Phone: installer closed and connection cut during the upload; partial file removed, running system unchanged |
 | Update that does not start | Phone: three starts cut short, previous image restored on the fourth, 75 s in total |
@@ -23,6 +26,12 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | Throttling | Phone: 15 minutes of full load without a calculation error; the processor settles below 80 °C. The battery reached 40 °C, which slows the processor down much further, to between 0.5 and 1.3 GHz |
 | Emergency shutdown on an empty battery | Test: shuts down at 10 % or low voltage, starts again only when charged |
 | Start by itself from off mode | Phone, with the shutdown for an empty battery and the signal for returning power simulated: three starts of three with network and Bluetooth, 33 to 35 s including the shutdown |
+| Started on battery | Phone: starts without a cable, no shutdown countdown; external power recognised when connected later |
+| Power fails and returns within 60 s | Phone: 48 s without power; the battery takes over, the display shows the countdown, and it is cancelled when power returns |
+| Power fails for longer | Phone, with the countdown set to 60 s: clean shutdown after 60 s, starts by itself when power returns |
+| Power returns during the shutdown | Phone: restarts instead of switching off |
+| Cable pulled and connected again after a restart of the battery supervision | Phone: both recognised, countdown started and cancelled |
+| Off with the power button | Phone: stays off with the charger connected and after replugging it; a short press starts the server |
 | Battery held between thresholds | Phone: holding at 78 %, 14 mA |
 | Battery supervision restarted | Phone: restarted and killed; charging stays off |
 | Slow charging | Phone, with the thresholds raised to 79 and 81 %: 482 mA at a setting of 500 mA, up to about 860 mA under full load; switched off at the upper threshold |
@@ -32,35 +41,26 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | Display, brightness, buttons, maintenance mode | Phone: status screen, brightness in steps, display on and off, maintenance mode with both volume buttons; every press logged |
 | Maintenance mode by itself after 5 minutes without network | Phone: saved networks switched off before a start; USB network on after 300 s, Wi-Fi works again afterwards |
 | Rescue system with SSH login over USB | Phone, requested by software: reachable after 24 s; login with the password, refused without it; disk opened, files listed |
+| Rescue system, started with the volume buttons | Phone: after a forced restart with the power button; login over USB, disk opened, server back afterwards |
 | Restart on a computer's USB port | Phone: reachable again after 31 s; login over the maintenance network works |
+| USB-C dock with its power supply | Phone: Dell WD19TB; powers the phone while it uses the USB devices, battery at rest, 100 MB on a flash drive read back identical |
+| Restart with the dock connected | Phone: twice; reachable after 30 s, power, dock and flash drive back by themselves |
 | USB drives | Phone: flash drive in an unpowered dock, run from the battery; 200 MB written, read back identical, 6 and 13 MB/s with a USB 2.0 drive |
 | USB Ethernet adapter | Phone: ASIX AX88179A, 1000 Mbit/s link, address by DHCP, preferred over Wi-Fi; 12.6 MB/s from the internet |
 | Ethernet fails, Wi-Fi takes over, and back | Phone: network cable pulled twice; Wi-Fi within about 0.2 s, back on Ethernet 2.4 s after the link returns |
 | Wi-Fi | Phone: 5 GHz, HE 160 MHz link; country correct from the first start after a reinstallation over SSH |
+| Mobile data | Phone: LTE and 5G in the home network, connects by itself after the start; no lost packets, 1.6 MB/s |
+| Wi-Fi fails, mobile data takes over, and back | Phone: Wi-Fi switched off; internet over mobile data after 1.0 s, back on Wi-Fi 4 s after it is switched on. 4 of 277 pings lost |
 | Bluetooth, between the two phones | Phone: found, paired, 200 data exchanges without an error |
+| Bluetooth headphones | Phone: music and microphone (mSBC and CVSD), after installing `bluez-alsa-utils`; the first playback after pairing needs a reconnection. The microphone is quiet without extra gain |
+| Bluetooth tethering | Phone: internet through an iPhone; connected in 4 s, no lost packets, 130 KB/s |
 | Hardware video decoding | Phone: H.264, HEVC and VP9, 120 of 120 pictures each identical to software in 1920x1088 and 1280x736, HEVC and VP9 also in 1920x1080 |
 | 10-bit and 4K video, resolution changes | Phone, with GStreamer: all pictures identical to software. 10 bit: HEVC in 1080p and 4K, VP9 in 1080p. 4K: H.264, HEVC and VP9. Resolution changes: H.264 and HEVC |
 | Hardware video encoding | Phone: H.264 (40 of 40 conversions complete) and HEVC, with the commands in `operate.html` |
 | Docker | Phone: container with limits, port forwarding, access from the network; removed again |
-| Diagnostics report | Phone: 29 of 30 checks, no SIM card |
+| Diagnostics report | Phone: 30 of 30 checks, with a SIM card |
 | Start time, memory, storage | Phone: about 16 s to start, about 500 MB in use |
 
 ## Not tested
 
-| Function | How to test |
-|---|---|
-| Hardware check from memory, nothing written | `install.html`: choose the check before installing |
-| Installation over USB, through the browser page | `install.html` |
-| Installation over USB, from the command line | `install.html`, "command line" |
-| Power fails and returns within 60 s | `power.html` |
-| Power fails for longer | `power.html` |
-| Power returns during the shutdown | `power.html` |
-| Started on battery | Start without a cable |
-| Off with the power button | `power.html` |
-| Cable pulled and connected again after a restart of the battery supervision | Restart `phonectl-powerd`, then replug the cable |
-| Rescue system, started with the volume buttons | `recovery.html` |
-| Mobile data | Needs a SIM card; the modem is found |
-| Wi-Fi fails, mobile data takes over, and back | Needs a SIM card |
-| USB-C dock with its power supply | Needs a dock |
-| Restart with the dock connected | Needs a dock |
-| Bluetooth accessories, sound and tethering | Pair a device; the adapter is on and has a fixed address |
+Nothing is open.
