@@ -628,6 +628,43 @@
 	};
 };
 
+/*
+ * sm8450.dtsi does not say how fast the CPUs are. The scheduler then takes all
+ * eight for equal and usually leaves a single task on a slow one. Relative
+ * speed at the same clock, from measurements: cpu0-3 A510, cpu4-6 A710, cpu7 X2.
+ */
+&cpu0 {
+	capacity-dmips-mhz = <380>;
+};
+
+&cpu1 {
+	capacity-dmips-mhz = <380>;
+};
+
+&cpu2 {
+	capacity-dmips-mhz = <380>;
+};
+
+&cpu3 {
+	capacity-dmips-mhz = <380>;
+};
+
+&cpu4 {
+	capacity-dmips-mhz = <930>;
+};
+
+&cpu5 {
+	capacity-dmips-mhz = <930>;
+};
+
+&cpu6 {
+	capacity-dmips-mhz = <930>;
+};
+
+&cpu7 {
+	capacity-dmips-mhz = <1024>;
+};
+
 &gpi_dma0 {
 	status = "okay";
 };
