@@ -34,9 +34,13 @@ fastboot getvar slot-retry-count:a</code></pre>
 <ul>
 <li><b>Unbootable or no tries left:</b> <code>fastboot set_active a</code>, then <code>fastboot reboot</code>.</li>
 <li><b>“Failed to load/authenticate boot image: Device Error” for every image:</b> the partition table may list the two slots inconsistently. This can happen when other software switches slots, for example <code>qbootctl -s</code>. Never use that command on this phone. The repair uses Xiaomi's own table for one storage unit from the official fastboot ROM for “cupid”.
-<div class="note stop"><p><b>Xiaomi 12 (cupid) only.</b> An incompatible partition table can make the phone unbootable. Run <code>fastboot getvar product</code> first. Stop unless it reports <code>cupid</code> and you have confirmed the fault and storage layout. Verify the file against <code>recovery/SHA256SUMS</code> before flashing.</p></div>
-<pre><code>cd recovery
-fastboot flash partition:4 gpt_both4.bin
+<div class="note stop"><p><b>Xiaomi 12 (cupid) only.</b> An incompatible partition table can make the phone unbootable. Run <code>fastboot getvar product</code> first. Stop unless it reports <code>cupid</code> and you have confirmed the fault and storage layout. Do not flash the file unless its checksum matches.</p></div>
+<p>Download Xiaomi's <a href="https://cdnorg.d.miui.com/OS2.0.3.0.VLCMIXM/cupid_global_images_OS2.0.3.0.VLCMIXM_20250418.0000.00_15.0_global_cdd30cb032.tgz">fastboot ROM OS2.0.3.0.VLCMIXM</a> (6.6 GB) and extract only <code>gpt_both4.bin</code>:</p>
+<pre><code>tar -xzvf cupid_global_images_OS2.0.3.0.VLCMIXM_*.tgz --wildcards '*/gpt_both4.bin'</code></pre>
+<p>The command prints where it put the file. Change to that folder and check it. This must report <code>OK</code>:</p>
+<pre><code>echo "32abd05416e89f71d7ae1371a43c269f1331001b3070138b7f64e0c70e10d735  gpt_both4.bin" | sha256sum -c</code></pre>
+<p>Only then flash it:</p>
+<pre><code>fastboot flash partition:4 gpt_both4.bin
 fastboot set_active a
 fastboot reboot</code></pre>
 This was used successfully on this phone. Only <code>partition:4</code>: the table of unit 0 would destroy your data.</li>

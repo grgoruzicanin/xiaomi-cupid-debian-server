@@ -1,7 +1,9 @@
 # Verification
 
-Version 1.0.0, kernel 7.3.11-8, tested on 28 and 29 December 2026 on one Xiaomi 12
+Version 1.0.0, kernel 7.3.11-9, tested on 28 and 29 December 2026 on one Xiaomi 12
 ("cupid", 8/256 GB), with a USB-C fast charger.
+The tests ran on kernel 7.3.11-8. Revision 9 differs only in the relative CPU speeds in the
+device tree.
 
 "Phone" means observed on the real phone, with its log as evidence. "Test" means
 an automated test (`tests/`). Open tests are listed under "Not tested".
