@@ -1,5 +1,7 @@
 IPA v5.1 (SM8450/SM8475) support: mobile data on the Xiaomi 12.
 
+From the cupid-linux project (https://github.com/Toemmsen96/cupid-linux, commit 01207d8).
+
 Backport of two upstream submissions by Esteban Urrutia (with Nazar
 Kompanets), not merged yet:
   - "net: ipa: Add IPA_MEM_STATS_DROP_MODEM memory region"

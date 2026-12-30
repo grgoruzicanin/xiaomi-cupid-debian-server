@@ -1,3 +1,7 @@
+ath11k: reset the firmware when WMI stops answering
+
+From the cupid-linux project (https://github.com/Toemmsen96/cupid-linux, commit 01207d8).
+
 diff --git a/drivers/net/wireless/ath/ath11k/core.h b/drivers/net/wireless/ath/ath11k/core.h
 index a9dc7fe77..d9a680e47 100644
 --- a/drivers/net/wireless/ath/ath11k/core.h

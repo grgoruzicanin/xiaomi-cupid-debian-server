@@ -1,5 +1,7 @@
 panel: l3-42-02-0a: brightness while off, selectable refresh rate, stock timing tails
 
+From the cupid-linux project (https://github.com/Toemmsen96/cupid-linux, commit 01207d8).
+
 Port to 6.17 (multi-context DSI helpers) of the 6.13 patches 0011, 0014 and
 0018 of linux-postmarketos-qcom-sm8450-cupid:
 

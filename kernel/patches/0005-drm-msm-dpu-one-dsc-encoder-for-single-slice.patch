@@ -1,5 +1,7 @@
 drm/msm/dpu: one DSC encoder for single-slice panels
 
+From the cupid-linux project (https://github.com/Toemmsen96/cupid-linux, commit 01207d8).
+
 With DSC the encoder takes two DSC encoders (and two mixers) whenever the
 SoC has two, merged on one interface. That splits each line between the
 encoders and needs at least two slices per line. The Xiaomi 12 panel

@@ -1,3 +1,7 @@
+power: supply: qcom_battmgr: stop requesting properties the firmware never answers
+
+From the cupid-linux project (https://github.com/Toemmsen96/cupid-linux, commit 01207d8).
+
 diff --git a/drivers/power/supply/qcom_battmgr.c b/drivers/power/supply/qcom_battmgr.c
 --- a/drivers/power/supply/qcom_battmgr.c
 +++ b/drivers/power/supply/qcom_battmgr.c

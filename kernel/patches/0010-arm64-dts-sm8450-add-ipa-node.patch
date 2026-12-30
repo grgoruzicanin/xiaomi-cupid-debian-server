@@ -1,5 +1,7 @@
 arm64: dts: qcom: sm8450: add the IPA node (disabled) and the IPA modem tables.
 
+From the cupid-linux project (https://github.com/Toemmsen96/cupid-linux, commit 01207d8).
+
 Backport to 6.13 of "[PATCH v2 3/3] arm64: dts: qcom: sm8450: Add IPA node" by
 Esteban Urrutia (series "SM8450 IPA support", 2026-09-09, not merged yet).
 Adapted: 6.13's IMEM node has no minidump-sram child, so only the base/size

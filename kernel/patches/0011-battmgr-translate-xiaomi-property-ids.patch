@@ -1,5 +1,7 @@
 power: supply: qcom_battmgr: Xiaomi battery property ids and current sign.
 
+From the cupid-linux project (https://github.com/Toemmsen96/cupid-linux, commit 01207d8).
+
 Xiaomi's SM8450 battery firmware (downstream qti_battery_charger.h) has an
 extra BATT_CONSTANT_CURRENT at index 12, so BATT_TEMP and everything after it
 are shifted by one against upstream. On cupid the battery "temperature" read

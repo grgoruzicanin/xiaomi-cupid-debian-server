@@ -1,3 +1,7 @@
+soc: qcom: pdr: acknowledge a service that is up before notifying clients
+
+From the cupid-linux project (https://github.com/Toemmsen96/cupid-linux, commit 01207d8).
+
 diff --git a/drivers/soc/qcom/pdr_interface.c b/drivers/soc/qcom/pdr_interface.c
 index 328b6153b..09d7b06a7 100644
 --- a/drivers/soc/qcom/pdr_interface.c

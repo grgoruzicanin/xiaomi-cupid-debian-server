@@ -49,7 +49,7 @@ index 00000000000000..f8bba8bda8e4cd
 +++ b/drivers/gpu/drm/panel/panel-l3-42-02-0a-dsc.c
 @@ -0,0 +1,417 @@
 +// SPDX-License-Identifier: GPL-2.0-only
-+// Copyright (c) 2025 FIXME
++// Copyright (c) 2023 Jens Reidel <adrian@travitia.xyz>
 +// Generated with linux-mdss-dsi-panel-driver-generator from vendor device tree:
 +//   Copyright (c) 2013, The Linux Foundation. All rights reserved. (FIXME)
 +
